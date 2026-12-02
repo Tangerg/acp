@@ -41,7 +41,7 @@ func emit(plan *Plan) ([]byte, error) {
 		generatedHeader,
 		"",
 		"Source: schema/schema.json, pinned to upstream release " + plan.SchemaTag + ".",
-		fmt.Sprintf("Scope: %d of the schema's definitions, reached from schema/manifest.json.", len(plan.Closure)),
+		fmt.Sprintf("Scope: %d schema definitions reached from method payloads and Go-specific roots.", len(plan.Closure)),
 		"",
 		"The doc comments are the published specification's own prose. A change to",
 		"that prose therefore arrives through a reviewed schema update rather than",

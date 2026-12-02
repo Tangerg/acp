@@ -100,10 +100,8 @@ func splitWords(name string) []string {
 // two schema constructs cannot claim one name and so that a name does not depend
 // on how much of the schema is currently in scope.
 //
-// Every definition and every union arm in the whole schema is registered, not
-// only the ones the manifest reaches. Otherwise growing the manifest would
-// rename a type that was already published, and the rename would arrive as a
-// surprise in a release-compatibility report rather than as a decision.
+// Registering every definition and union arm keeps an existing Go name stable
+// when another method or projection brings more types into scope.
 type names struct {
 	owner map[string]string // Go name -> what owns it, for the collision message
 }

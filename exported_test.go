@@ -89,14 +89,9 @@ var handWritten = map[string]string{
 	"ErrNotAdvertised":    "error.go — a local refusal of what the peer never advertised, distinct from any peer error",
 }
 
-// The manifest decides generation scope and schema/exported.txt records what that
-// scope became. This holds the package's actual exports against it, in both
-// directions: a generated name that vanished, and an exported name that reached a
-// generated surface some other way.
-//
-// Without it the manifest is a promise about an artifact nothing compares to the
-// package, and gorelease will hold the module to whatever is exported at the
-// first tag whether or not anyone meant it.
+// The generated closure and the hand-written declarations together account for
+// the package's exported names. Check both directions so an extra export or a
+// missing generated name is visible before release.
 func TestExportedSurfaceIsTheGeneratedClosurePlusWhatIsWrittenByHand(t *testing.T) {
 	generated := readExportedList(t)
 	exported := parseExportedNames(t)
@@ -118,7 +113,7 @@ func TestExportedSurfaceIsTheGeneratedClosurePlusWhatIsWrittenByHand(t *testing.
 		case handWritten[name] != "":
 		default:
 			t.Errorf("the package exports %s, which is neither in schema/exported.txt nor in the "+
-				"hand-written list; either add it to the manifest or record why it is written by hand", name)
+				"hand-written list; check its generation root or record why it is written by hand", name)
 		}
 	}
 
@@ -157,10 +152,8 @@ func readExportedList(t *testing.T) []string {
 
 // parseExportedNames collects the package's exported top-level declarations.
 //
-// Methods are deliberately not collected. This manifest decides which schema
-// types enter the package; hand-written behaviour on those types is reviewed as
-// ordinary public API and guarded by the release compatibility check. Mixing the
-// two would make a schema-root file a second list of every method in the package.
+// The generator inventories top-level declarations. The release compatibility
+// check covers the public method sets of those types.
 //
 // The files are parsed rather than type-checked, and build constraints are
 // ignored. Nothing in this package is platform-guarded, and a surface that

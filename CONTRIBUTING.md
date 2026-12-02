@@ -103,8 +103,8 @@ Do not edit `schema.gen.go` or `schema/exported.txt`. `internal/cmd/schemagen` w
 `schema/schema.json`, and CI regenerates and compares, so a hand edit is reverted by the next `go generate` and
 reported by the gate before that.
 
-- To widen the API, add a root to [`schema/manifest.json`](./schema/manifest.json) and regenerate. Scope is the
-  transitive `$ref` closure of that file.
+- Method payloads enter generation through the pinned method directory and schema annotations.
+  Record Go-specific roots, bindings and handle projections in the [generator manifest](./schema/manifest.json).
 - To change how a shape is generated, change the generator. It refuses a construct it cannot represent instead
   of emitting code that merely compiles, so a new shape produces a generation failure that names the
   definition.

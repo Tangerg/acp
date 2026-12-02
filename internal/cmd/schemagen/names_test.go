@@ -39,7 +39,7 @@ func TestGoNamesFollowTheInitialismRule(t *testing.T) {
 	}
 }
 
-// Arm names are allocated over the whole schema so that growing the manifest
+// Arm names are allocated over the whole schema so that adding a root
 // cannot rename a type that was already published. The collision rule is what
 // makes that work, and it fires for real: SessionUpdate's plan_update arm wants
 // the name of the payload it wraps.

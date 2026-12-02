@@ -10,7 +10,7 @@ wire grammar shows up in a diff when it moves.
 | --- | --- |
 | `schema.json` | Published stable v1 JSON Schema |
 | `meta.json` | Method table: 13 agent methods, 11 client methods, and 1 protocol method |
-| `manifest.json` | Generator roots described in [Choose generation roots](#choose-generation-roots) |
+| `manifest.json` | Go-specific roots, visibility, bindings and projections described in [Choose generation roots](#choose-generation-roots) |
 | `provenance.json` | Schema release, asset hashes, reference SDK commit and shared tool pins |
 
 ## Verify provenance
@@ -60,29 +60,22 @@ Changing an expected answer to match this implementation is not evidence.
 
 ## Choose generation roots
 
-Generation scope is the transitive `$ref` closure of a committed root set, so
-adding an operation is a diff in one file and the size of the exported surface is
-an output CI checks rather than a number maintained in prose.
+All standard methods are implemented. The generator cross-checks the directory
+against the schema's method annotations and routing unions, then uses the
+resulting request, response and notification payloads as roots. A new protocol
+payload therefore enters the generated surface on the same schema update as its
+method. The capability and conformance checks still require a decision on new
+methods and obligations.
 
-A definition is listed for one of five reasons, and the manifest keeps them
-apart because they retire at different times:
+The manifest supplies the remaining Go decisions.
 
-- **`payloads`**: request, response, and notification payloads for implemented
-  operations
-- **`plumbing`**: types reached from the JSON-RPC envelope rather than from any
-  method's params, which is how `Error` and `ErrorCode` become roots the moment
-  `Error` is exported
-- **`internal`**: protocol plumbing the connection needs but callers must not
-  name; every entry records why it stays unexported
-- **`bindings`**: definitions whose grammar a hand-written Go type already owns,
-  such as `RequestId`, which is `jsonrpc.ID`. Generation emits no second type and
-  stops if a release changes the definition's shape
-- **`probes`**: definitions rooted only to exercise a wire shape no implemented
-  payload reaches yet. The list empties as the payload roots grow to reach the
-  same shapes; every entry records the shape it proves
-
-Projection sources are roots too. They currently duplicate payload roots, but
-the generator derives that fact rather than relying on it.
+- **`plumbing`** adds `Error` for the JSON-RPC envelope. Its `code` property
+  brings in `ErrorCode` through the ordinary reference closure.
+- **`internal`** records which definitions have private Go names and why.
+- **`bindings`** maps a definition onto an existing Go type and checks its
+  shape. For example, `RequestId` uses `jsonrpc.ID`.
+- **`projections`** derives a caller's parameters from a wire type and names the
+  fields supplied by its session or terminal handle. Each source is also a root.
 
 ## Licence and attribution
 

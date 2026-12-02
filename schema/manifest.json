@@ -1,55 +1,7 @@
 {
-  "$comment": "Generation roots. Scope is everything the planner reaches from them; internal/cmd/schemagen fails generation if a probe has become reachable. See README.md#choose-generation-roots for what each bucket means and when it retires.",
-  "payloads": [
-    "AuthenticateRequest",
-    "AuthenticateResponse",
-    "CancelNotification",
-    "CloseSessionRequest",
-    "CloseSessionResponse",
-    "CompleteElicitationNotification",
-    "CreateElicitationRequest",
-    "CreateElicitationResponse",
-    "CreateTerminalRequest",
-    "CreateTerminalResponse",
-    "DeleteSessionRequest",
-    "DeleteSessionResponse",
-    "InitializeRequest",
-    "InitializeResponse",
-    "KillTerminalRequest",
-    "KillTerminalResponse",
-    "ListSessionsRequest",
-    "ListSessionsResponse",
-    "LoadSessionRequest",
-    "LoadSessionResponse",
-    "LogoutRequest",
-    "LogoutResponse",
-    "NewSessionRequest",
-    "NewSessionResponse",
-    "PromptRequest",
-    "PromptResponse",
-    "ReadTextFileRequest",
-    "ReadTextFileResponse",
-    "ReleaseTerminalRequest",
-    "ReleaseTerminalResponse",
-    "RequestPermissionRequest",
-    "RequestPermissionResponse",
-    "ResumeSessionRequest",
-    "ResumeSessionResponse",
-    "SessionNotification",
-    "SetSessionConfigOptionRequest",
-    "SetSessionConfigOptionResponse",
-    "SetSessionModeRequest",
-    "SetSessionModeResponse",
-    "TerminalOutputRequest",
-    "TerminalOutputResponse",
-    "WaitForTerminalExitRequest",
-    "WaitForTerminalExitResponse",
-    "WriteTextFileRequest",
-    "WriteTextFileResponse"
-  ],
+  "$comment": "Go-specific generation choices. The checked method directory supplies its own payload roots. See README.md#choose-generation-roots.",
   "plumbing": [
-    "Error",
-    "ErrorCode"
+    "Error"
   ],
   "internal": {
     "$comment": "Generated but not exported: JSON-RPC plumbing a caller never names. Each value says why. An exported definition that reaches one of these is a generation failure, because a published type whose field a caller cannot name is worse than no type.",
@@ -62,9 +14,6 @@
       "shape": "jsonrpc-id",
       "why": "JSON-RPC owns its request identifier; the envelope and every payload that names a request share the one type that decodes it."
     }
-  },
-  "probes": {
-    "$comment": "Layer-1 wire-shape probes. Each key is a definition; each value is the shape it proves that no payload root reaches yet. Entries leave as the payload roots grow to reach the same shapes."
   },
   "projections": {
     "$comment": "Handle-facing params types: the generated wire request minus the identifiers a handle owns.",

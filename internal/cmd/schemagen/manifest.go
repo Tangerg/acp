@@ -9,10 +9,9 @@ import (
 	"strings"
 )
 
-// A Manifest is the committed root set. Generation scope is everything the
-// planner reaches from it.
+// A Manifest holds the Go-specific choices that the upstream grammar cannot
+// express.
 type Manifest struct {
-	Payloads []string
 	Plumbing []string
 	// Internal names the definitions that are generated but not exported, each
 	// with the reason.
@@ -23,9 +22,6 @@ type Manifest struct {
 	// Projections are the handle-facing params types: a wire request minus the
 	// identifiers a handle owns.
 	Projections map[string]*ProjectionSpec
-	// Probes are wire-shape witnesses no payload reaches yet. Reaching one from
-	// the other roots is a generation failure, because the probe has done its job.
-	Probes map[string]string
 }
 
 // A Binding maps a schema definition onto a Go type outside the generated file.
@@ -59,12 +55,10 @@ const commentKey = "$comment"
 func (m *Manifest) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Comment     string                     `json:"$comment"`
-		Payloads    []string                   `json:"payloads"`
 		Plumbing    []string                   `json:"plumbing"`
 		Internal    map[string]json.RawMessage `json:"internal"`
 		Bindings    map[string]json.RawMessage `json:"bindings"`
 		Projections map[string]json.RawMessage `json:"projections"`
-		Probes      map[string]json.RawMessage `json:"probes"`
 	}
 	if err := strictDecode(data, &raw); err != nil {
 		return err
@@ -81,17 +75,11 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	probes, err := decodeBucket[string]("probes", raw.Probes)
-	if err != nil {
-		return err
-	}
 	*m = Manifest{
-		Payloads:    raw.Payloads,
 		Plumbing:    raw.Plumbing,
 		Internal:    internal,
 		Bindings:    bindings,
 		Projections: projections,
-		Probes:      probes,
 	}
 	return m.validate()
 }
@@ -147,10 +135,13 @@ func strictDecode(data []byte, target any) error {
 	return nil
 }
 
-// rootsWithoutProbes returns every root except the probes, sorted. A projection's
-// source is a root too: there is nothing to project from otherwise.
-func (m *Manifest) rootsWithoutProbes() []string {
-	roots := slices.Concat(m.Payloads, m.Plumbing, sortedKeys(m.Internal))
+// roots combines the checked method directory with the types required by Go
+// plumbing and handle projections.
+func (m *Manifest) roots(methods []*Method) []string {
+	roots := slices.Concat(m.Plumbing, sortedKeys(m.Internal))
+	for _, method := range methods {
+		roots = append(roots, method.Payloads...)
+	}
 	for _, name := range sortedKeys(m.Projections) {
 		roots = append(roots, m.Projections[name].From)
 	}

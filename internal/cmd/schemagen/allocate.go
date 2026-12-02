@@ -4,9 +4,8 @@ import (
 	"fmt"
 )
 
-// allocate assigns Go names over the whole schema — every definition and every
-// union arm, whether the manifest reaches it or not — so that growing the
-// manifest cannot rename a type that was already published.
+// allocate assigns names across the whole schema so that widening the generated
+// closure preserves names that have already been published.
 func (p *planner) allocate() error {
 	for _, name := range sortedKeys(p.doc.Defs) {
 		if p.bindings[name] != nil {
@@ -50,7 +49,7 @@ func (p *planner) allocateArmsOf(name string) error {
 	shape, err := p.shape(name)
 	if err != nil {
 		// A definition no shape describes has no arms to name. Planning it, if the
-		// manifest reaches it, reports why.
+		// generated surface reaches it, reports why.
 		return nil //nolint:nilerr // classification failures are planning's to report.
 	}
 	arms := schema.Arms()

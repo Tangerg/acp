@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func loadSchema(t *testing.T) *Document {
@@ -180,10 +181,8 @@ func TestNativeIntegerBoundsRemainExact(t *testing.T) {
 	}
 }
 
-// The names every definition and arm in the schema would get are allocated up
-// front, whether the manifest reaches them or not. If that pass cannot complete,
-// growing the manifest would rename something already published — so it is
-// checked against the whole schema rather than against the current closure.
+// Allocate names across the whole schema so a new root can enter the generated
+// closure without renaming an existing type.
 func TestEveryNameInTheSchemaCanBeAllocated(t *testing.T) {
 	if err := newPlanner(loadSchema(t)).allocate(); err != nil {
 		t.Fatalf("allocating names over the whole schema failed: %v", err)
@@ -471,7 +470,7 @@ func planSchema(t *testing.T, schema string, manifest Manifest) (*Plan, error) {
 	if err != nil {
 		t.Fatalf("the case's own schema does not load: %v", err)
 	}
-	return newPlanner(doc).Plan(&manifest, "test")
+	return newPlanner(doc).Plan(&manifest, nil, "test")
 }
 
 // The scope a generated header reports is what was planned, including a
@@ -481,7 +480,7 @@ func TestTheClosureIsWhatWasPlanned(t *testing.T) {
 		"A":{"type":"object","properties":{"m":{"type":"object","additionalProperties":{"$ref":"#/$defs/B"}}}},
 		"B":{"type":"string"},
 		"C":{"type":"string"}
-	}}`, Manifest{Payloads: []string{"A"}})
+	}}`, Manifest{Plumbing: []string{"A"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,13 +489,34 @@ func TestTheClosureIsWhatWasPlanned(t *testing.T) {
 	}
 }
 
-func TestAReachableProbeStopsGeneration(t *testing.T) {
-	_, err := planSchema(t, `{"$defs":{
-		"A":{"type":"object","properties":{"b":{"$ref":"#/$defs/B"}}},
-		"B":{"type":"string"}
-	}}`, Manifest{Payloads: []string{"A"}, Probes: map[string]string{"B": "a string newtype"}})
-	if err == nil || !strings.Contains(err.Error(), "probe B is reachable") {
-		t.Fatalf("Plan = %v, want the reachable probe refused", err)
+func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
+	files := fstest.MapFS{
+		provenancePath: {Data: []byte(`{"schema":{"tag":"test"}}`)},
+		manifestPath:   {Data: []byte(`{"plumbing":["Failure"]}`)},
+		metaPath:       {Data: []byte(`{"version":1,"agentMethods":{"ask":"ask"},"clientMethods":{"update":"update"}}`)},
+		schemaPath: {Data: []byte(`{"$defs":{
+			"ClientRequest":{"properties":{"params":{"$ref":"#/$defs/Question"}}},
+			"AgentResponse":{"properties":{"result":{"$ref":"#/$defs/Answer"}}},
+			"AgentNotification":{"properties":{"params":{"$ref":"#/$defs/Update"}}},
+			"Question":{"type":"string","x-method":"ask","x-side":"agent"},
+			"Answer":{"type":"string","x-method":"ask","x-side":"agent"},
+			"Update":{"type":"string","x-method":"update","x-side":"client"},
+			"Failure":{"type":"string"},
+			"Unrelated":{"type":"string"}
+		}}`)},
+	}
+	outputs, err := generate(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for line := range strings.Lines(string(outputs["schema/exported.txt"])) {
+		if !strings.HasPrefix(line, "#") {
+			names = append(names, strings.TrimSpace(line))
+		}
+	}
+	if want := []string{"Answer", "Failure", "Question", "Update"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("generated names = %v, want %v", names, want)
 	}
 }
 
@@ -528,7 +548,7 @@ func TestACatchAllReservesWhatItsNotClauseSays(t *testing.T) {
 			{"title":"Other","type":"object","properties":{"mode":{"type":"string"}},"required":["mode"],
 			 "not":{"anyOf":[{"type":"object","properties":{"mode":{"type":"string","const":"zzz"}},"required":["mode"]}]}}
 		]}
-	}}`, Manifest{Payloads: []string{"U"}})
+	}}`, Manifest{Plumbing: []string{"U"}})
 	if err == nil || !strings.Contains(err.Error(), "reserves [zzz]") {
 		t.Fatalf("Plan = %v, want the disagreeing not clause refused", err)
 	}
@@ -538,7 +558,7 @@ func TestAnExportedTypeCannotReachAnUnexportedOneThroughAContainer(t *testing.T)
 	_, err := planSchema(t, `{"$defs":{
 		"Pub":{"type":"object","properties":{"ids":{"type":"array","items":{"$ref":"#/$defs/Hidden"}}}},
 		"Hidden":{"type":"string"}
-	}}`, Manifest{Payloads: []string{"Pub"}, Internal: map[string]string{"Hidden": "internal"}})
+	}}`, Manifest{Plumbing: []string{"Pub"}, Internal: map[string]string{"Hidden": "internal"}})
 	if err == nil || !strings.Contains(err.Error(), "reaches the unexported hidden") {
 		t.Fatalf("Plan = %v, want the hidden element type refused", err)
 	}

@@ -313,8 +313,8 @@ func newPlanner(doc *Document) *planner {
 	}
 }
 
-// Plan resolves the manifest into everything the emitter needs.
-func (p *planner) Plan(manifest *Manifest, schemaTag string) (*Plan, error) {
+// Plan resolves method payloads and Go-specific roots into the types to emit.
+func (p *planner) Plan(manifest *Manifest, methods []*Method, schemaTag string) (*Plan, error) {
 	for name := range manifest.Internal {
 		p.internal[name] = true
 	}
@@ -322,15 +322,7 @@ func (p *planner) Plan(manifest *Manifest, schemaTag string) (*Plan, error) {
 	if err := p.allocate(); err != nil {
 		return nil, err
 	}
-	for _, name := range manifest.rootsWithoutProbes() {
-		if _, err := p.plan(name); err != nil {
-			return nil, fmt.Errorf("%s%s: %w", definitionPointer, name, err)
-		}
-	}
-	for _, name := range sortedKeys(manifest.Probes) {
-		if p.planned[name] != nil {
-			return nil, fmt.Errorf("probe %s is reachable from the other roots; remove it from the manifest", name)
-		}
+	for _, name := range manifest.roots(methods) {
 		if _, err := p.plan(name); err != nil {
 			return nil, fmt.Errorf("%s%s: %w", definitionPointer, name, err)
 		}

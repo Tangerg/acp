@@ -135,9 +135,11 @@ output can drift from its input, which is why `schemagen -check` runs in CI: it
 regenerates and fails if anything differs. This also proves deterministic output;
 Go map iteration cannot determine generated source order.
 
-What gets generated is the transitive `$ref` closure of a committed root set
-(`schema/manifest.json`). A root is added when an operation needs it, so the exported surface is an output CI
-checks rather than a number maintained by hand. The generator refuses rather than
+The SDK implements the entire stable method directory. Its checked method plan
+supplies every annotated payload as a generation root. The Go manifest adds
+protocol plumbing, visibility choices and handle projections. Generation follows
+their transitive references, and CI checks the resulting exported surface.
+The generator refuses rather than
 guesses: a union it cannot discriminate, a numeric bound the Go type does not
 already enforce, or an inline object type stops generation with the definition
 named.

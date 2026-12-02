@@ -93,7 +93,7 @@ func generate(repository fs.FS) (map[string][]byte, error) {
 		return nil, err
 	}
 
-	plan, err := newPlanner(doc).Plan(&manifest, schemaTag)
+	plan, err := newPlanner(doc).Plan(&manifest, methods, schemaTag)
 	if err != nil {
 		return nil, err
 	}

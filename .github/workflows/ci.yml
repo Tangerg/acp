@@ -363,7 +363,7 @@ jobs:
       # so that go get needs no generator and pkg.go.dev has something to
       # document. This is what keeps the committed output honest: the same promise
       # as go mod tidy -diff, applied to schema.gen.go and to the exported-surface
-      # list the manifest's closure produces.
+      # list produced from method payloads and Go-specific roots.
       #
       # It also proves the generator is deterministic. Go map iteration is not,
       # and a generator that depended on it would pass locally and fail here.

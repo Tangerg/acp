@@ -58,7 +58,7 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Prompt completion | Result selection removes the agent turn under its lock. The second commit, post-write release and unused admission hook were deleted. | Tested with the next prompt arriving during the first response write |
 | Session announcements | The response worker retires its request slot and runs the callback as work already owned by the connection. | Shutdown during a successful write reproduced and fixed |
 | URL completion | Both peers resolve the reservation from the create decision. The writer publishes it after encoding and before handing the response to the transport. | Reproduced lost completion and premature duplicate refusal with a paused response write |
-| Generation scope | The manifest repeats the payload names already identified by method planning. | Open |
+| Generation scope | The checked method plan supplies all payloads. The handwritten list of 45 names and the empty probe mechanism were retired. | Generator integration test covers request, response, notification, extra root and excluded definition |
 
 Review new candidates against the contract tests and the actual callers. Byte
 stream and in-memory transports have distinct resource contracts. The reference

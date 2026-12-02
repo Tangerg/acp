@@ -269,7 +269,8 @@ implementation is wrong. Proposed grammar changes belong upstream rather than in
 a local dialect.
 
 The repository vendors `schema/schema.json` from the published release. The
-generator commits the closure of `schema/manifest.json` to `schema.gen.go`, so
+generator follows the method payloads and the Go-specific roots in
+`schema/manifest.json` to produce `schema.gen.go`, so
 schema updates produce reviewable source diffs and `go get` needs no generator.
 The schema tag, asset hashes and reference SDK commit have one owner in
 [`schema/provenance.json`](./schema/provenance.json); scripts, CI and the generator
