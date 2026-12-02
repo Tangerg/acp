@@ -328,17 +328,6 @@ func (c *ClientConn) DeleteSession(ctx context.Context, params *DeleteSessionReq
 	return response, err
 }
 
-// Call sends an extension request and decodes its result. Extension methods
-// only: a standard method has one path, through its operation.
-func (c *ClientConn) Call(ctx context.Context, method string, params, result any) error {
-	return c.extensionCall(ctx, method, params, result)
-}
-
-// Notify sends an extension notification.
-func (c *ClientConn) Notify(ctx context.Context, method string, params any) error {
-	return c.extensionNotify(ctx, method, params)
-}
-
 // initialize negotiates on the delivery loop, so that anything the agent sends
 // after answering is served by a connection that already knows what was agreed.
 func (c *ClientConn) initialize(ctx context.Context) error {

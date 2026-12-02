@@ -323,17 +323,6 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 	return nil
 }
 
-// Call sends an extension request and decodes its result. It waits for the
-// client's initialize, because nothing may be sent before the agreement is.
-func (c *AgentConn) Call(ctx context.Context, method string, params, result any) error {
-	return c.extensionCall(ctx, method, params, result)
-}
-
-// Notify sends an extension notification once the client has initialized.
-func (c *AgentConn) Notify(ctx context.Context, method string, params any) error {
-	return c.extensionNotify(ctx, method, params)
-}
-
 // closeSession cancels the session's turn before the handler frees it: the
 // schema says the agent "must cancel any ongoing work related to the session
 // (treat it as if session/cancel was called)", and the turn is the connection's.

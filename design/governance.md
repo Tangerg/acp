@@ -61,6 +61,7 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Generation scope | The checked method plan supplies all payloads. The handwritten list of 45 names and the empty probe mechanism were retired. | Generator integration test covers request, response, notification, extra root and excluded definition |
 | Connection construction | Both peer types build the dispatcher, agreement and resource registries through one constructor. Limits resolve at configuration time and each registry reports its own bound. | Default and custom limits exercised on actual connections |
 | Handshake agreement | Both peers give their accepted wire request and response to the negotiation. It owns the mapping to the immutable public snapshot. | Covered by identity, metadata, authentication filtering and repeated initialize tests |
+| Extension operations | Both public connection types expose the shared connection's `Call` and `Notify` methods directly. | Public request, notification, reserved-name and handshake-order tests |
 
 Review new candidates against the contract tests and the actual callers. Byte
 stream and in-memory transports have distinct resource contracts. The reference
