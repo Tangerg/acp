@@ -15,11 +15,10 @@ import (
 func NewInMemoryTransports() (client, agent *InMemoryTransport) {
 	toAgent := make(chan jsonrpc.Message)
 	toClient := make(chan jsonrpc.Message)
-	closed := make(chan struct{})
-	closePair := sync.OnceFunc(func() { close(closed) })
+	pair := &memoryPair{closed: make(chan struct{})}
 	endpoint := func(read, write chan jsonrpc.Message) *InMemoryTransport {
 		return &InMemoryTransport{conn: inMemoryConnection{
-			read: read, write: write, closed: closed, closePair: closePair,
+			read: read, write: write, pair: pair,
 		}}
 	}
 	return endpoint(toClient, toAgent), endpoint(toAgent, toClient)
@@ -40,10 +39,14 @@ func (t *InMemoryTransport) Connect(ctx context.Context) (Connection, error) {
 }
 
 type inMemoryConnection struct {
-	read      <-chan jsonrpc.Message
-	write     chan<- jsonrpc.Message
-	closed    <-chan struct{}
-	closePair func()
+	read  <-chan jsonrpc.Message
+	write chan<- jsonrpc.Message
+	pair  *memoryPair
+}
+
+type memoryPair struct {
+	closed chan struct{}
+	once   sync.Once
 }
 
 func (c *inMemoryConnection) Read(ctx context.Context) (jsonrpc.Message, error) {
@@ -51,14 +54,14 @@ func (c *inMemoryConnection) Read(ctx context.Context) (jsonrpc.Message, error) 
 		return nil, err
 	}
 	select {
-	case <-c.closed:
+	case <-c.pair.closed:
 		return nil, io.EOF
 	default:
 	}
 	select {
 	case message := <-c.read:
 		return message, nil
-	case <-c.closed:
+	case <-c.pair.closed:
 		return nil, io.EOF
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -70,14 +73,14 @@ func (c *inMemoryConnection) Write(ctx context.Context, message jsonrpc.Message)
 		return err
 	}
 	select {
-	case <-c.closed:
+	case <-c.pair.closed:
 		return ErrConnectionClosed
 	default:
 	}
 	select {
 	case c.write <- copyMessage(message):
 		return nil
-	case <-c.closed:
+	case <-c.pair.closed:
 		return ErrConnectionClosed
 	case <-ctx.Done():
 		return ctx.Err()
@@ -85,7 +88,7 @@ func (c *inMemoryConnection) Write(ctx context.Context, message jsonrpc.Message)
 }
 
 func (c *inMemoryConnection) Close() error {
-	c.closePair()
+	c.pair.once.Do(func() { close(c.pair.closed) })
 	return nil
 }
 

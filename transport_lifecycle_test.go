@@ -17,6 +17,9 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
+// Comparability is part of the released Go type, even before an endpoint connects.
+var _ map[acp.InMemoryTransport]struct{}
+
 func openMemoryPair(t *testing.T) (acp.Connection, acp.Connection) {
 	t.Helper()
 	left, right := acp.NewInMemoryTransports()
