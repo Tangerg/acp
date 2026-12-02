@@ -21,19 +21,20 @@ func (x *Error) Error() string {
 	}
 }
 
-// Is matches on the code rather than on identity, because "did the agent say I
-// must authenticate first?" is a question about a code.
+// Is compares the target's code. The errors package traverses the reported
+// error's tree and passes the original target to each comparison.
 func (x *Error) Is(target error) bool {
 	if x == nil {
 		return false
 	}
-	if sentinel, ok := errors.AsType[codeSentinelError](target); ok {
-		return x.Code == ErrorCode(sentinel)
+	switch other := target.(type) {
+	case codeSentinelError:
+		return x.Code == ErrorCode(other)
+	case *Error:
+		return other != nil && x.Code == other.Code
+	default:
+		return false
 	}
-	if other, ok := errors.AsType[*Error](target); ok && other != nil {
-		return x.Code == other.Code
-	}
-	return false
 }
 
 // String returns the protocol name of a standard code and a decimal label for

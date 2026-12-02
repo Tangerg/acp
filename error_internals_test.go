@@ -2,10 +2,24 @@ package acp
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/Tangerg/acp/jsonrpc"
 )
+
+func TestErrorCodeComparisonOnlyUnwrapsTheReportedError(t *testing.T) {
+	failure := &Error{Code: ErrorCodeAuthenticationRequired, Message: "sign in"}
+	sameCode := &Error{Code: failure.Code, Message: "expired"}
+	for _, target := range []error{ErrAuthRequired, sameCode} {
+		if !errors.Is(fmt.Errorf("session: %w", failure), target) || !errors.Is(errors.Join(ErrConnectionClosed, failure), target) {
+			t.Errorf("reported error lost its code when wrapped or joined: %v", target)
+		}
+		if errors.Is(failure, fmt.Errorf("session: %w", target)) || errors.Is(failure, errors.Join(ErrConnectionClosed, target)) {
+			t.Errorf("error matched a wrapper around its target: %v", target)
+		}
+	}
+}
 
 func TestErrorCodeComparisonHandlesTypedNilErrors(t *testing.T) {
 	var absent *Error
