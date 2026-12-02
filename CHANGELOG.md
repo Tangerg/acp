@@ -8,6 +8,8 @@ migration instructions.
 
 - A client keeps the session update handler it was constructed with when its
   caller reuses the configuration for another client.
+- A client that installs both elicitation handlers and advertises one mode
+  enforces its stated choice on incoming requests.
 
 ## v0.4.0 — 2026-11-24
 

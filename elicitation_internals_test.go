@@ -254,6 +254,35 @@ func TestAnUnadvertisedModeIsRefusedInbound(t *testing.T) {
 	}
 }
 
+func TestElicitationAdmissionRespectsTheStatedModeSubset(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		offered ElicitationCapabilities
+		other   CreateElicitationRequestValue
+	}{
+		{"form only", ElicitationCapabilities{Form: OptValue(ElicitationFormCapabilities{})}, &ElicitationURLMode{}},
+		{"URL only", ElicitationCapabilities{URL: OptValue(ElicitationURLCapabilities{})}, &ElicitationFormMode{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			conn := newTestClientConnWith(t, ClientConfig{
+				Elicitation:  &ElicitationHandlers{Form: formStub, URL: urlStub},
+				Capabilities: &ClientCapabilities{Elicitation: OptValue(test.offered)},
+			})
+			conn.negotiation.accept(Negotiated{ClientCapabilities: conn.client.capabilities})
+			row := conn.client.dispatcher.methods[methodElicitationCreate]
+			call := &inboundRequest{params: &CreateElicitationRequest{Value: test.other}}
+			entry := row.register(conn, call)
+			if entry.automatic == nil {
+				t.Fatal("a configured mode outside the advertisement was admitted")
+			}
+			refusal, ok := errors.AsType[*Error](entry.automatic.err)
+			if !ok || refusal.Code != ErrorCodeInvalidParams {
+				t.Fatalf("admission returned %v, want invalid params", entry.automatic.err)
+			}
+		})
+	}
+}
+
 func TestAFormHandlerCannotRewriteTheSchemaUsedToValidateItsAnswer(t *testing.T) {
 	client, err := NewClient(&ClientConfig{
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},

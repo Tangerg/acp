@@ -823,11 +823,10 @@ compiled object; edits to the handler's wire model cannot change the constraints
 handler fields that advertise themselves, the way the two file-system booleans
 are two fields, and the dispatcher routes on the mode the request carries.
 
-A mode with no handler is refused with invalid-params rather than
-method-not-found, which is the rule the other parameter capabilities follow: the
-method is there and this client advertised it, and it is what the agent put inside
-it that was never advertised. Telling an agent the method does not exist would be
-false and would send it looking in the wrong place.
+Construction proves that every advertised mode has a handler. An explicit client
+advertisement can offer a subset of its installed handlers. Inbound registration
+checks the negotiated mode before reserving an identifier or invoking a handler.
+A request for another mode receives invalid-params when the method was advertised.
 
 `elicitation/complete` is the exception that gates a method on a mode. It exists
 only to finish a URL elicitation, so `elicitation.url` gates the method itself.

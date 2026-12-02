@@ -54,7 +54,7 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Investigation | Finding at baseline | Status |
 | --- | --- | --- |
 | Callback ownership | Notification bindings accept the public callback signature and capture the function at construction. | Verified by changing the handler before opening a connection |
-| Elicitation modes | Method admission uses the agreement, but mode dispatch uses handler presence. | Open |
+| Elicitation modes | Registration uses the negotiated mode before reserving an ID or invoking a handler. | Both explicit single-mode advertisements tested with both handlers installed |
 | Prompt completion | The handler and the generic response hook both commit an agent turn. The admission hook has no producer. | Open |
 | Delivery ordering | Check URL completion and session announcements against the instant a peer can observe an answer. | Open |
 | Generation scope | The manifest repeats the payload names already identified by method planning. | Open |

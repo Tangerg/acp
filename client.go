@@ -161,7 +161,7 @@ func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 	if elicitation := c.Elicitation; elicitation != nil {
 		handlers := *elicitation
 		methods[methodElicitationCreate] = answering(serveElicitation(handlers)).
-			registeredBy(registerElicitation(handlers))
+			registeredBy((*ClientConn).registerElicitation)
 		// The connection tracks accepted URL interactions whether or not the
 		// application wants to hear about their completion.
 		if handlers.URL != nil {

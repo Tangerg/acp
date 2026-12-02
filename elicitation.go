@@ -338,31 +338,31 @@ func elicitationModeOf(value CreateElicitationRequestValue) (elicitationMode, bo
 	}
 }
 
-// registerElicitation reserves a URL elicitation's ID in wire order, before its
-// handler can show it, and commits the reservation only when an accepting answer
-// reaches the peer.
-func registerElicitation(handlers ElicitationHandlers) func(*ClientConn, *inboundRequest) registration {
-	return func(c *ClientConn, call *inboundRequest) registration {
-		request := paramsOf[CreateElicitationRequest](call)
-		url, isURL := request.Value.(*ElicitationURLMode)
-		if !isURL || url == nil || handlers.URL == nil {
-			return dispatched(callHooks{})
-		}
-		reservation, err := c.elicitations.reserve(url.ElicitationID)
-		if errors.Is(err, errElicitationIDInUse) {
-			return answered(nil, newError(ErrorCodeInvalidParams, "%s", err))
-		}
-		if err != nil {
-			return answered(nil, err)
-		}
-		return dispatched(callHooks{finished: func(written any) {
-			if response, ok := written.(*CreateElicitationResponse); ok && response.accepted() {
-				reservation.accept()
-				return
-			}
-			reservation.reject()
-		}})
+// registerElicitation checks the advertised mode before reserving a URL ID or
+// starting a handler. A client can offer a subset of the modes it implements.
+func (c *ClientConn) registerElicitation(call *inboundRequest) registration {
+	request := paramsOf[CreateElicitationRequest](call)
+	if mode, known := elicitationModeOf(request.Value); known && !mode.advertised(c.negotiation.agreed()) {
+		return answered(nil, mode.refusedInbound())
 	}
+	url, isURL := request.Value.(*ElicitationURLMode)
+	if !isURL {
+		return dispatched(callHooks{})
+	}
+	reservation, err := c.elicitations.reserve(url.ElicitationID)
+	if errors.Is(err, errElicitationIDInUse) {
+		return answered(nil, newError(ErrorCodeInvalidParams, "%s", err))
+	}
+	if err != nil {
+		return answered(nil, err)
+	}
+	return dispatched(callHooks{finished: func(written any) {
+		if response, ok := written.(*CreateElicitationResponse); ok && response.accepted() {
+			reservation.accept()
+			return
+		}
+		reservation.reject()
+	}})
 }
 
 // serveElicitation routes an elicitation to the handler for its mode. A form is
@@ -375,9 +375,6 @@ func serveElicitation(
 	) {
 		switch mode := request.Value.(type) {
 		case *ElicitationFormMode:
-			if handlers.Form == nil {
-				return nil, elicitationForm.refusedInbound()
-			}
 			form, err := newCompiledForm(mode.RequestedSchema)
 			if err != nil {
 				return nil, newError(ErrorCodeInvalidParams, "%s", err)
@@ -393,9 +390,6 @@ func serveElicitation(
 			}
 			return response, nil
 		case *ElicitationURLMode:
-			if handlers.URL == nil {
-				return nil, elicitationURL.refusedInbound()
-			}
 			return handlers.URL(ctx, c, request, mode)
 		default:
 			// The catch-all included: guessing which known mode a future one
