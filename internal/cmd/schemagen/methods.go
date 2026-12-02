@@ -64,15 +64,6 @@ type Method struct {
 	Payloads []string
 }
 
-// The schema's routing unions: the envelopes whose params or result list every
-// payload of their kind. They are what says whether a payload is a request, a
-// notification or a response.
-var (
-	requestEnvelopes      = []string{"ClientRequest", "AgentRequest"}
-	notificationEnvelopes = []string{"ClientNotification", "AgentNotification"}
-	responseEnvelopes     = []string{"ClientResponse", "AgentResponse"}
-)
-
 // sessionIDDefinition is the definition a payload's required property refers to
 // when the payload is scoped to a session.
 const sessionIDDefinition = "SessionId"
@@ -121,7 +112,10 @@ func planMethods(doc *Document, table *MethodTable) ([]*Method, error) {
 		method.Payloads = append(method.Payloads, name)
 	}
 
-	routes := routingPayloads(doc)
+	routes, err := routingPayloads(doc)
+	if err != nil {
+		return nil, err
+	}
 	methods := make([]*Method, 0, len(byName))
 	for _, name := range sortedKeys(byName) {
 		method := byName[name]
@@ -133,28 +127,56 @@ func planMethods(doc *Document, table *MethodTable) ([]*Method, error) {
 	return methods, nil
 }
 
-// payloadRoutes is which routing union lists each payload.
-type payloadRoutes struct {
-	requests, notifications, responses map[string]bool
-}
+type payloadRole string
 
-func routingPayloads(doc *Document) payloadRoutes {
-	collect := func(envelopes []string, property string) map[string]bool {
-		listed := make(map[string]bool)
-		for _, envelope := range envelopes {
-			if schema := doc.Defs[envelope]; schema != nil {
-				for _, name := range envelopeRefs(schema, property) {
-					listed[name] = true
-				}
-			}
+const (
+	requestPayload      payloadRole = "Request"
+	notificationPayload payloadRole = "Notification"
+	responsePayload     payloadRole = "Response"
+)
+
+// Each envelope is named for its sender. Requests and notifications are served
+// by the recipient. Responses are sent by the serving peer.
+func routingPayloads(doc *Document) (map[string]payloadRole, error) {
+	routes := make(map[string]payloadRole)
+	for _, route := range []struct {
+		envelope, side string
+		role           payloadRole
+	}{
+		{"ClientRequest", sideNameAgent, requestPayload},
+		{"ClientNotification", sideNameAgent, notificationPayload},
+		{"AgentResponse", sideNameAgent, responsePayload},
+		{"AgentRequest", sideNameClient, requestPayload},
+		{"AgentNotification", sideNameClient, notificationPayload},
+		{"ClientResponse", sideNameClient, responsePayload},
+	} {
+		envelope := doc.Defs[route.envelope]
+		if envelope == nil {
+			continue
 		}
-		return listed
+		property := "params"
+		if route.role == responsePayload {
+			property = "result"
+		}
+		for _, name := range envelopeRefs(envelope, property) {
+			payload := doc.Defs[name]
+			if payload == nil {
+				return nil, fmt.Errorf("%s routes undefined payload %s", route.envelope, name)
+			}
+			// ExtRequest, ExtNotification and ExtResponse carry user-defined methods.
+			if payload.Method == "" && name == "Ext"+string(route.role) {
+				continue
+			}
+			if payload.Method == "" || payload.Side != route.side {
+				return nil, fmt.Errorf("%s routes %s, which needs an x-method served by %s", route.envelope, name, route.side)
+			}
+			if previous, ok := routes[name]; ok && previous != route.role {
+				return nil, fmt.Errorf("%s is routed as both %s and %s", name, previous, route.role)
+			}
+			routes[name] = route.role
+		}
 	}
-	return payloadRoutes{
-		requests:      collect(requestEnvelopes, "params"),
-		notifications: collect(notificationEnvelopes, "params"),
-		responses:     collect(responseEnvelopes, "result"),
-	}
+	return routes, nil
 }
 
 // envelopeRefs returns the definitions an envelope's property, in any of the
@@ -185,7 +207,7 @@ func collectRefs(schema *Schema) []string {
 	return refs
 }
 
-func finishMethod(doc *Document, method *Method, routes payloadRoutes) error {
+func finishMethod(doc *Document, method *Method, routes map[string]payloadRole) error {
 	if len(method.Payloads) == 0 {
 		return fmt.Errorf("meta.json lists %q, which no payload in the schema is annotated with", method.Name)
 	}
@@ -194,37 +216,21 @@ func finishMethod(doc *Document, method *Method, routes payloadRoutes) error {
 	// response result. A request payload without one, or a notification payload
 	// with one, contradicts the routing unions.
 	var request, notification, response bool
-	var params []string
 	for _, payload := range method.Payloads {
-		switch {
-		case routes.responses[payload]:
+		switch routes[payload] {
+		case responsePayload:
 			response = true
-		case routes.requests[payload]:
+			continue
+		case requestPayload:
 			request = true
-			params = append(params, payload)
-		case routes.notifications[payload]:
+		case notificationPayload:
 			notification = true
-			params = append(params, payload)
 		default:
-			// A protocol-level payload is routed by no envelope.
-			params = append(params, payload)
+			if method.Side != sideNameProtocol {
+				return fmt.Errorf("%s is annotated with %q but no peer envelope routes it", payload, method.Name)
+			}
+			notification = true
 		}
-	}
-	switch {
-	case request && notification:
-		return fmt.Errorf("%q is routed both as a request and as a notification, which is not implemented",
-			method.Name)
-	case request && !response:
-		return fmt.Errorf("%q is routed as a request but no response payload is annotated with it", method.Name)
-	case notification && response:
-		return fmt.Errorf("%q is routed as a notification but has a response payload", method.Name)
-	case response:
-		method.Shape = shapeRequest
-	default:
-		method.Shape = shapeNotification
-	}
-
-	for _, payload := range params {
 		schema := doc.Defs[payload]
 		for _, property := range schema.Required {
 			if schema.Properties[property].SoleRef() == sessionIDDefinition {
@@ -232,6 +238,18 @@ func finishMethod(doc *Document, method *Method, routes payloadRoutes) error {
 			}
 		}
 	}
+	switch {
+	case request && notification:
+		return fmt.Errorf("%q is routed both as a request and as a notification, which is not implemented",
+			method.Name)
+	case request != response:
+		return fmt.Errorf("%q needs a request and its response to be routed together", method.Name)
+	case response:
+		method.Shape = shapeRequest
+	default:
+		method.Shape = shapeNotification
+	}
+
 	return nil
 }
 

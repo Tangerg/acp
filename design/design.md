@@ -136,7 +136,11 @@ regenerates and fails if anything differs. This also proves deterministic output
 Go map iteration cannot determine generated source order.
 
 The SDK implements the entire stable method directory. Its checked method plan
-supplies every annotated payload as a generation root. The Go manifest adds
+supplies every annotated payload as a generation root. The generator checks the
+serving side against the sender of each schema envelope and pairs requests with
+their responses. Connection-level cancellation is declared in the protocol
+directory. The extension placeholders admit user-defined method names.
+The Go manifest adds
 protocol plumbing, visibility choices and handle projections. Generation follows
 their transitive references, and CI checks the resulting exported surface.
 The generator refuses rather than

@@ -489,8 +489,8 @@ func TestTheClosureIsWhatWasPlanned(t *testing.T) {
 	}
 }
 
-func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
-	files := fstest.MapFS{
+func methodDirectoryFiles() fstest.MapFS {
+	return fstest.MapFS{
 		provenancePath: {Data: []byte(`{"schema":{"tag":"test"}}`)},
 		manifestPath:   {Data: []byte(`{"plumbing":["Failure"]}`)},
 		metaPath:       {Data: []byte(`{"version":1,"agentMethods":{"ask":"ask"},"clientMethods":{"update":"update"}}`)},
@@ -505,7 +505,10 @@ func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
 			"Unrelated":{"type":"string"}
 		}}`)},
 	}
-	outputs, err := generate(files)
+}
+
+func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
+	outputs, err := generate(methodDirectoryFiles())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,6 +520,53 @@ func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
 	}
 	if want := []string{"Answer", "Failure", "Question", "Update"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("generated names = %v, want %v", names, want)
+	}
+}
+
+func TestMethodDirectoryRejectsContradictoryRoutes(t *testing.T) {
+	files := methodDirectoryFiles()
+	table, err := loadMethodTable(files[metaPath].Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, subject string
+		change        func(*Document)
+	}{
+		{"request sent by its serving peer", "Question", func(d *Document) {
+			d.Defs["AgentRequest"] = d.Defs["ClientRequest"]
+			delete(d.Defs, "ClientRequest")
+		}},
+		{"response sent by the caller", "Answer", func(d *Document) {
+			d.Defs["ClientResponse"] = d.Defs["AgentResponse"]
+			delete(d.Defs, "AgentResponse")
+		}},
+		{"unrouted notification", "Update", func(d *Document) {
+			delete(d.Defs, "AgentNotification")
+		}},
+		{"response without request", "ask", func(d *Document) {
+			delete(d.Defs, "ClientRequest")
+			delete(d.Defs, "Question")
+		}},
+		{"two roles for one payload", "Question", func(d *Document) {
+			d.Defs["ClientNotification"] = d.Defs["ClientRequest"]
+		}},
+		{"routed payload without method", "Unrelated", func(d *Document) {
+			d.Defs["ClientNotification"] = &Schema{Properties: map[string]*Schema{
+				"params": {Ref: definitionPointer + "Unrelated"},
+			}}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			doc, err := loadDocument(files[schemaPath].Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			test.change(doc)
+			if _, err := planMethods(doc, table); err == nil || !strings.Contains(err.Error(), test.subject) {
+				t.Fatalf("planMethods = %v, want a conflict naming %q", err, test.subject)
+			}
+		})
 	}
 }
 
