@@ -116,3 +116,15 @@ for consolidation and retained.
 | Portability | Vet and build passed for Linux arm64, macOS amd64, Windows arm64, FreeBSD amd64 and two WebAssembly targets (System Interface and browser). Linux and Windows test sources also compiled. Native Linux and Windows race execution belongs to hosted CI. |
 | Quality | Lint and callable reachability passed for all three supported desktop operating systems. Formatting, module tidiness, documentation checks and the single-iteration benchmarks passed. |
 | Dependency scan | At the Go 1.27.3 floor, the scanner found no affected symbols. It listed standard-library advisory `GO-2026-6859` at module level. The scan with Go 1.27.4 reported no findings. |
+
+## Transport, codec and generator review
+
+The follow-up starts at `3db19c2`. Its full race suite and generation check
+passed before editing. The package dependency map above also covers this pass.
+
+| Investigation | Status and evidence |
+| --- | --- |
+| Correlating an invalid response | Fixed. The byte-stream test and JSON-RPC tests reproduced a lost call ID when the version was wrong or missing. A request with the same ID stays in the incoming namespace. |
+| Transport ownership | Trace single-use admission, in-memory shutdown and process release through every built-in transport. |
+| Generation consistency | Compare method annotations with the actual request, response and notification routes in the pinned schema. |
+| Resource and data boundaries | Check which component validates a reply, retains an outbound observer and decides whether cleanup can retry. |

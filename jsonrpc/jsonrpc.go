@@ -227,11 +227,6 @@ func DecodeMessage(data []byte) (Message, error) {
 		return nil, &DecodeError{Err: errors.New("the message is not an object")}
 	}
 
-	var version string
-	if err := json.Unmarshal(members["jsonrpc"], &version); err != nil || version != wireVersion {
-		return nil, &DecodeError{Err: fmt.Errorf("jsonrpc member is not %q", wireVersion)}
-	}
-
 	var id ID
 	if rawID, present := members["id"]; present {
 		if err := json.Unmarshal(rawID, &id); err != nil {
@@ -239,21 +234,23 @@ func DecodeMessage(data []byte) (Message, error) {
 		}
 	}
 
-	// Presence, not a non-empty value, distinguishes a request from a response.
-	if rawMethod, hasMethod := members["method"]; hasMethod {
+	rawMethod, hasMethod := members["method"]
+	var version string
+	if err := json.Unmarshal(members["jsonrpc"], &version); err != nil || version != wireVersion {
+		failure := &DecodeError{Err: fmt.Errorf("jsonrpc member is not %q", wireVersion)}
+		if !hasMethod {
+			failure.ResponseID = id
+		}
+		return nil, failure
+	}
+	if hasMethod {
 		var method string
 		if err := json.Unmarshal(rawMethod, &method); err != nil || firstByte(rawMethod) == 'n' {
 			return nil, &DecodeError{Err: errors.New("method is not a string")}
 		}
 		return &Request{ID: id, Method: method, Params: members["params"]}, nil
 	}
-	if !id.IsValid() {
-		return nil, &DecodeError{Err: errors.New("a response without an id")}
-	}
-	response := &Response{ID: id, Result: members["result"]}
-	if rawError, hasError := members["error"]; hasError {
-		response.Error = rawError
-	}
+	response := &Response{ID: id, Result: members["result"], Error: members["error"]}
 	if err := response.validate(); err != nil {
 		return nil, &DecodeError{ResponseID: id, Err: err}
 	}

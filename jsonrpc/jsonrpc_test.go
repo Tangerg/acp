@@ -162,6 +162,8 @@ func TestDecodeMessageMatchesEnvelopeMembersExactly(t *testing.T) {
 // that call can stop waiting.
 func TestMalformedResponsesNameTheirCall(t *testing.T) {
 	for _, input := range []string{
+		`{"jsonrpc":"1.0","id":7,"result":{}}`,
+		`{"id":7,"error":{"code":1,"message":"failed"}}`,
 		`{"jsonrpc":"2.0","id":7}`,
 		`{"jsonrpc":"2.0","id":7,"result":{},"error":{"code":-32603,"message":"failed"}}`,
 		`{"jsonrpc":"2.0","id":7,"error":null}`,
@@ -172,6 +174,10 @@ func TestMalformedResponsesNameTheirCall(t *testing.T) {
 		if !errors.As(err, &decodeErr) || decodeErr.ResponseID != Int64ID(7) {
 			t.Errorf("DecodeMessage(%s) = %v, want a DecodeError naming id 7", input, err)
 		}
+	}
+	_, err := DecodeMessage([]byte(`{"jsonrpc":"1.0","id":7,"method":"_test"}`))
+	if failure, ok := errors.AsType[*DecodeError](err); !ok || failure.ResponseID.IsValid() {
+		t.Errorf("an invalid incoming request used an outbound call's ID: %v", err)
 	}
 }
 

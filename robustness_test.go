@@ -109,12 +109,20 @@ func TestAMalformedResponseFailsOnlyItsCall(t *testing.T) {
 	}
 	defer conn.Close() //nolint:errcheck // idempotent.
 
-	failed := make(chan error, 1)
-	go func() { failed <- conn.Call(context.Background(), "_test/first", nil, nil) }()
-	first := peer.receive(t)
-	peer.send(t, `{"jsonrpc":"2.0","id":`+string(first["id"])+`,"result":{},"error":{"code":1,"message":"x"}}`)
-	if err := <-failed; err == nil {
-		t.Fatal("a call answered with both a result and an error succeeded")
+	for _, malformed := range []string{
+		`{"jsonrpc":"2.0","id":ID,"result":{},"error":{"code":1,"message":"x"}}`,
+		`{"jsonrpc":"1.0","id":ID,"result":{}}`,
+	} {
+		failed := make(chan error, 1)
+		go func() { failed <- conn.Call(t.Context(), "_test/first", nil, nil) }()
+		id := string(peer.receive(t)["id"])
+		peer.send(t, strings.Replace(malformed, "ID", id, 1))
+		// A second answer lets the waiter finish even if the decoder lost
+		// the first response's ID. Only the first answer should reach it.
+		peer.send(t, `{"jsonrpc":"2.0","id":`+id+`,"result":{}}`)
+		if failure, ok := errors.AsType[*jsonrpc.DecodeError](<-failed); !ok || failure.ResponseID.String() != id {
+			t.Fatalf("the malformed response for %s did not settle its call: %v", id, failure)
+		}
 	}
 
 	succeeded := make(chan error, 1)

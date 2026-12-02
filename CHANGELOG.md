@@ -6,6 +6,9 @@ migration instructions.
 
 ## Unreleased
 
+- A response with a readable ID and an incorrect or missing JSON-RPC version
+  now fails the call it answers. Other calls on the connection remain usable.
+
 - A client keeps the session update handler it was constructed with when its
   caller reuses the configuration for another client.
 - A client that installs both elicitation handlers and advertises one mode
