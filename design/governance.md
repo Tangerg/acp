@@ -46,12 +46,38 @@ system, database persistence, a distributed cache and production deployment are
 outside its implementation. Process environment belongs to commands and recording
 scripts. Library settings enter through configuration values.
 
+## Following a change through the SDK
+
+The read loop reserves the request ID supplied by the peer. Ordered delivery
+checks the method and reserves any turn or elicitation before a worker invokes
+the application. Usually that worker claims the answer. A turn cancellation
+can claim a pending permission answer first. The peer can reuse the ID during
+the response write. The original request counts against the resource bound
+until both its write and its handler finish. [Request lifecycle](./design.md#how-a-connection-is-put-together)
+
+In the other direction, a session or terminal handle supplies its identifiers,
+the connection checks the handshake agreement and the pending-call registry
+correlates the reply. The delivery loop applies connection-owned effects before
+delivering the next message. The waiting caller decodes its own result. A URL
+interaction or terminal creation can still need its reply after the caller has
+left. [Workspace access](./design.md#workspace-access) and
+[URL interactions](./design.md#a-url-identifier-is-a-transaction)
+
+| Work area | Start here | Integration to verify |
+| --- | --- | --- |
+| Protocol change | Pinned assets and provenance in `schema/`, then `internal/cmd/schemagen` | Regenerate. Bind the method on its serving side and classify its grant. The directory and capability tests name missing decisions. |
+| Agent or editor behavior | The corresponding configuration and method binding in `agent.go` or `client.go` | Exercise the public operation with the other peer, including an explicit capability subset when supported. |
+| Resource lifetime | The owner in `turns.go`, `terminal.go`, `elicitation_lifecycle.go` or `requests.go` | Check success, cancellation and the point at which the peer may observe the write. |
+| Framing or process I/O | The affected transport and its public `Connection` contract | Exercise blocked reads, writes and close. Run subprocess tests on the affected platforms. |
+| Form validation | `elicitation_form.go` compiles JSON Schema 2020-12 with the schema validator and ECMAScript engine pinned in `go.mod`. | Compare the accepted content with the original private form. |
+| Tooling or documentation | Go checks in CI, Markdown checks in `.tools`, SDK provenance in `schema/provenance.json` | Run the relevant workflow commands. Only the reference recorder supplies new oracle answers. |
+
 ## Work log and task pool
 
 Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 `go run ./internal/cmd/schemagen -check` in a fresh worktree.
 
-| Investigation | Finding at baseline | Status |
+| Investigation | Decision | Verification |
 | --- | --- | --- |
 | Callback ownership | Notification bindings accept the public callback signature and capture the function at construction. | Verified by changing the handler before opening a connection |
 | Elicitation modes | Registration uses the negotiated mode before reserving an ID or invoking a handler. | Both explicit single-mode advertisements tested with both handlers installed |
@@ -65,7 +91,28 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Dispatcher coverage | The generated directory checks the actual bindings of two fully configured peers, including request and notification shape and link-owned cancellation. | A test-only overlay omitting a binding, reversing a shape and binding on the wrong peer was rejected on all three counts |
 | Shutdown and delivery | The delivery loop selects the context when draining notifications. The queue no longer selects a handler context, and public `Wait` calls the lifetime owner directly. | Tested with shutdown both before and during notification delivery |
 
-Review new candidates against the contract tests and the actual callers. Byte
-stream and in-memory transports have distinct resource contracts. The reference
-corpora are independent evidence and have their own recording tools. Keeping
-those implementations independent preserves what their tests can detect.
+### Reviewed boundaries
+
+All actionable items in this pass are closed. Three boundaries were examined
+for consolidation and retained.
+
+- Byte streams own framing and resource release. The in-memory transport
+  exchanges messages directly. Revisit shared transport behavior if a second
+  byte-stream implementation needs the same framing contract.
+- A client turn tracks pending permission answers and sends cancellation. An
+  agent turn decides which prompt result to send. Each side has independent
+  wire events that can advance its own state.
+- The TypeScript oracle and the editor transcripts supply independent evidence
+  for the codec. Updating the stable schema pin triggers a review of the
+  reference fixtures and transcripts.
+
+### Verification for this pass
+
+| Area | Observed result |
+| --- | --- |
+| Protocol and Go API | Schema checksums passed. Regeneration reproduced the tracked outputs. The 193 generated definitions, method table and exported names match `v0.4.0`. The pinned compatibility checker reported no API changes. |
+| Runtime | Full race suites passed on macOS arm64 with Go 1.27.3 and 1.27.4. All four fuzz targets passed a 30-second run each. The example subprocess appended an approved note while preserving the existing file content. |
+| Independent implementations | The pinned TypeScript SDK reproduced all 165 fixture expectations and five subprocess transcripts byte for byte. The Go suite replayed the three recorded Zed sessions. |
+| Portability | Vet and build passed for Linux arm64, macOS amd64, Windows arm64, FreeBSD amd64 and two WebAssembly targets (System Interface and browser). Linux and Windows test sources also compiled. Native Linux and Windows race execution belongs to hosted CI. |
+| Quality | Lint and callable reachability passed for all three supported desktop operating systems. Formatting, module tidiness, documentation checks and the single-iteration benchmarks passed. |
+| Dependency scan | At the Go 1.27.3 floor, the scanner found no affected symbols. It listed standard-library advisory `GO-2026-6859` at module level. The scan with Go 1.27.4 reported no findings. |
