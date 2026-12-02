@@ -5,15 +5,112 @@ import (
 	"errors"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Tangerg/acp"
 	"github.com/Tangerg/acp/jsonrpc"
 )
+
+func openMemoryPair(t *testing.T) (acp.Connection, acp.Connection) {
+	t.Helper()
+	left, right := acp.NewInMemoryTransports()
+	open := func(transport *acp.InMemoryTransport) acp.Connection {
+		t.Helper()
+		conn, err := transport.Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := conn.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		return conn
+	}
+	return open(left), open(right)
+}
+
+func TestMemoryWriteLeavesThePeerAnIndependentMessage(t *testing.T) {
+	for name, wire := range map[string]string{
+		"request": `{"jsonrpc":"2.0","id":"r","method":"_example","params":{"n":1}}`,
+		"result":  `{"jsonrpc":"2.0","id":"r","result":{"n":1}}`,
+		"error":   `{"jsonrpc":"2.0","id":"r","error":{"code":-32000,"message":"busy"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			writer, reader := openMemoryPair(t)
+			decode := func() jsonrpc.Message {
+				t.Helper()
+				msg, err := jsonrpc.DecodeMessage([]byte(wire))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return msg
+			}
+			message, want := decode(), decode()
+			written := make(chan error, 1)
+			go func() { written <- writer.Write(t.Context(), message) }()
+			got, err := reader.Read(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := <-written; err != nil {
+				t.Fatal(err)
+			}
+			switch sent := message.(type) {
+			case *jsonrpc.Request:
+				sent.Method = "_reused"
+				clear(sent.Params)
+			case *jsonrpc.Response:
+				sent.ID = jsonrpc.Int64ID(42)
+				clear(sent.Result)
+				clear(sent.Error)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("peer message changed when sender reused its buffer: got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestClosingAMemoryPairReleasesBothDirections(t *testing.T) {
+	for _, op := range []string{"read", "write"} {
+		t.Run(op, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				left, right := openMemoryPair(t)
+				done := make(chan error, 2)
+				for _, conn := range []acp.Connection{left, right} {
+					go func() {
+						if op == "read" {
+							_, err := conn.Read(t.Context())
+							done <- err
+						} else {
+							done <- conn.Write(t.Context(), &jsonrpc.Request{Method: "_pending"})
+						}
+					}()
+				}
+				synctest.Wait()
+				if err := right.Close(); err != nil {
+					t.Fatal(err)
+				}
+				want := acp.ErrConnectionClosed
+				if op == "read" {
+					want = io.EOF
+				}
+				for range 2 {
+					if err := <-done; !errors.Is(err, want) {
+						t.Errorf("%s = %v, want %v", op, err, want)
+					}
+				}
+			})
+		})
+	}
+}
 
 func TestIOTransportClosesASharedReadWriteResourceOnce(t *testing.T) {
 	resource, err := os.CreateTemp(t.TempDir(), "stream")

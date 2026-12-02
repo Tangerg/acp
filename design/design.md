@@ -262,10 +262,12 @@ remain connection errors. `transport_command.go` owns this process lifecycle,
 and `transport_io.go` owns byte framing and stream release for every byte-stream
 transport.
 
-`NewInMemoryTransports` carries messages rather than bytes. An in-memory
-transport that encoded and re-decoded would be testing the codec twice and hiding
-framing bugs rather than exposing them; framing is the byte-stream transports'
-business, and they are tested for it separately.
+`NewInMemoryTransports` uses one unbuffered message channel per direction. A
+write snapshots the envelope and its raw members before handing them to the
+reader, so the writer can reuse its buffers when the call returns. This also
+preserves raw members for tests that exercise malformed messages. Either
+endpoint can close the pair. One shared signal releases reads and writes at
+both ends.
 
 ## The two peers
 

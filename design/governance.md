@@ -125,6 +125,7 @@ passed before editing. The package dependency map above also covers this pass.
 | Investigation | Status and evidence |
 | --- | --- |
 | Correlating an invalid response | Fixed. The byte-stream test and JSON-RPC tests reproduced a lost call ID when the version was wrong or missing. A request with the same ID stays in the incoming namespace. |
-| Transport ownership | Trace single-use admission, in-memory shutdown and process release through every built-in transport. |
+| In-memory message and shutdown ownership | Fixed. Reusing a request, result or error buffer after a write used to change the peer's message. The write now hands off an independent envelope. One close signal releases blocked operations at both ends. |
+| Transport setup and process release | Trace single-use admission and subprocess cleanup through the built-in transports. |
 | Generation consistency | Compare method annotations with the actual request, response and notification routes in the pinned schema. |
 | Resource and data boundaries | Check which component validates a reply, retains an outbound observer and decides whether cleanup can retry. |
