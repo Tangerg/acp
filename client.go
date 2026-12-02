@@ -420,12 +420,6 @@ func servePermission(
 	}
 }
 
-// answerCancelled claims a pending permission request now, on the cancelling
-// goroutine, because the claim decides the race with the handler.
-func (c *ClientConn) answerCancelled(call *inboundRequest) func() any {
-	return c.claimResponse(call, cancelledPermission(), nil)
-}
-
 func cancelledPermission() *RequestPermissionResponse {
 	return &RequestPermissionResponse{Outcome: &RequestPermissionOutcomeCancelled{}}
 }

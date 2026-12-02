@@ -349,6 +349,8 @@ the application observes the notification.
 it is creating, and the client cannot route an update naming that identifier
 until the answer reaches it. `SessionOpened` is the moment both hold: it runs
 after the answer to `session/new`, `session/load` or `session/resume` is written.
+The worker that wrote the answer retires its request slot and runs the callback.
+`Wait` already owns that worker, including while the connection is draining.
 Before it, an agent had no handle at all for a new session until the client's
 first prompt, so Zed showed a new thread without its slash commands. A handle
 obtainable from the connection by identifier was the alternative; it would let

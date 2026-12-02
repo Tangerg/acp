@@ -33,7 +33,8 @@ type side interface {
 // value dispatches the call.
 type registration struct {
 	automatic *automaticAnswer
-	// finished runs after settlement with the result written, or nil on failure.
+	// finished runs after the request has retired, with the result written by
+	// this worker, or nil if it wrote no result.
 	finished func(written any)
 }
 
@@ -254,13 +255,12 @@ func (l *link) deliver(pending delivery) {
 func (l *link) deliverCall(call *inboundRequest, request *jsonrpc.Request) {
 	entry := l.side.register(call, request)
 	l.life.start(func() {
-		defer call.finish()
 		result, err := l.answer(call, entry)
 		// The answer is written under the connection's context: the request's
 		// may have just been cancelled, and a cancelled call still owes an answer.
 		written := l.respond(call, result, err)
+		call.finish()
 		if entry.finished != nil {
-			<-call.settled
 			entry.finished(written)
 		}
 	})
@@ -475,26 +475,16 @@ func (l *link) writeFailure(ctx context.Context, err error) error {
 	return err
 }
 
-// respond answers a call and returns the result that reached the wire, or nil.
+// respond claims and writes the answer, or waits for the claimant's write.
+// It returns the result this worker wrote, or nil after an error or a lost claim.
 func (l *link) respond(call *inboundRequest, result any, handlerErr error) any {
-	write := l.claimResponse(call, result, handlerErr)
-	if write == nil {
-		return nil
-	}
-	return write()
-}
-
-// claimResponse takes the right to answer now, on whatever goroutine asks, and
-// returns the write for the caller to place.
-func (l *link) claimResponse(call *inboundRequest, result any, handlerErr error) func() any {
 	claim, claimed := call.claim()
 	if !claimed {
+		<-call.settled
 		return nil
 	}
-	return func() any {
-		defer call.settle()
-		return l.writeResponse(call, claim, result, handlerErr)
-	}
+	defer call.settle()
+	return l.writeResponse(call, claim, result, handlerErr)
 }
 
 func (l *link) writeResponse(call *inboundRequest, claim requestClaim, result any, handlerErr error) any {

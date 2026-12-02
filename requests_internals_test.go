@@ -173,6 +173,45 @@ func TestAReceivedResponseMakesItsWireIDReusableBeforeWriteReturns(t *testing.T)
 	})
 }
 
+func TestSessionOpenedSurvivesDeliveryEndingDuringItsSuccessfulWrite(t *testing.T) {
+	announced := make(chan SessionID, 1)
+	agent, err := NewAgent(&AgentConfig{
+		NewSession: newSessionHandler,
+		Prompt:     endTurn,
+		SessionOpened: func(_ context.Context, session *AgentSession) {
+			announced <- session.ID()
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
+	conn := newAgentConn(agent, stream)
+	conn.negotiation.accept(Negotiated{})
+	conn.run()
+	if !conn.admit(rawCall(1, methodSessionNew, `{"cwd":"/w","mcpServers":[]}`)) {
+		t.Fatal("session/new was not admitted")
+	}
+	response := (<-stream.observed).(*jsonrpc.Response)
+	conn.endReading(nil)
+	<-conn.over()
+	close(stream.resume)
+	if err := conn.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if response.Error != nil {
+		t.Fatalf("session/new failed: %s", response.Error)
+	}
+	select {
+	case id := <-announced:
+		if id != testSessionID {
+			t.Fatalf("announced %q, want %q", id, testSessionID)
+		}
+	default:
+		t.Fatal("Wait returned without announcing the session the peer received")
+	}
+}
+
 type observedResponseStream struct {
 	observed chan jsonrpc.Message
 	resume   chan struct{}

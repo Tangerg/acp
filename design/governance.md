@@ -56,7 +56,8 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Callback ownership | Notification bindings accept the public callback signature and capture the function at construction. | Verified by changing the handler before opening a connection |
 | Elicitation modes | Registration uses the negotiated mode before reserving an ID or invoking a handler. | Both explicit single-mode advertisements tested with both handlers installed |
 | Prompt completion | Result selection removes the agent turn under its lock. The second commit, post-write release and unused admission hook were deleted. | Tested with the next prompt arriving during the first response write |
-| Delivery ordering | Check URL completion and session announcements against the instant a peer can observe an answer. | Open |
+| Session announcements | The response worker retires its request slot and runs the callback as work already owned by the connection. | Shutdown during a successful write reproduced and fixed |
+| URL completion | Check completion and identifier reuse when a peer sees the answer during its write. | Open |
 | Generation scope | The manifest repeats the payload names already identified by method planning. | Open |
 
 Review new candidates against the contract tests and the actual callers. Byte

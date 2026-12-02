@@ -190,7 +190,7 @@ func opensSession(
 			if created, ok := written.(*NewSessionResponse); ok {
 				session = created.SessionID
 			}
-			c.life.start(func() { opened(c.life.ctx, c.session(session)) })
+			opened(c.life.ctx, c.session(session))
 		}}
 	}
 }

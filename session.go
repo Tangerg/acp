@@ -73,13 +73,7 @@ func (s *ClientSession) Cancel(ctx context.Context, params *CancelParams) error 
 	defer cancellation.finish()
 	for _, call := range cancellation.pending {
 		//nolint:contextcheck // a committed cancellation's answers are the connection's to write.
-		if write := conn.answerCancelled(call); write != nil {
-			write()
-			continue
-		}
-		// The handler won the answer immediately before cancellation; its answer
-		// still has to reach the wire before session/cancel.
-		<-call.settled
+		conn.respond(call, cancelledPermission(), nil)
 	}
 	select {
 	case <-cancellation.promptSent():

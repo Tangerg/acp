@@ -10,6 +10,8 @@ migration instructions.
   caller reuses the configuration for another client.
 - A client that installs both elicitation handlers and advertises one mode
   enforces its stated choice on incoming requests.
+- A successfully written session opening still invokes `SessionOpened` when
+  connection shutdown overlaps the write. `Wait` covers the callback.
 
 ## v0.4.0 — 2026-11-24
 
