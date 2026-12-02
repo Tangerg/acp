@@ -123,7 +123,8 @@ func NewClient(config *ClientConfig) (*Client, error) {
 	if err := config.Elicitation.check(); err != nil {
 		return nil, err
 	}
-	if err := config.Limits.check(); err != nil {
+	limits, err := config.Limits.resolve()
+	if err != nil {
 		return nil, err
 	}
 	dispatcher := newDispatcher(sideClient, config.methods(), config.CallFallback, config.NotifyFallback)
@@ -135,7 +136,7 @@ func NewClient(config *ClientConfig) (*Client, error) {
 		info:         deepCopy(config.Info),
 		meta:         deepCopy(config.Meta),
 		logger:       config.Logger,
-		limits:       config.Limits,
+		limits:       limits,
 		capabilities: capabilities,
 		dispatcher:   dispatcher,
 	}, nil
@@ -210,10 +211,7 @@ func (c *Client) Connect(ctx context.Context, transport Transport) (*ClientConn,
 // newClientConn assembles a connection whose read loop has not started.
 func newClientConn(client *Client, stream Connection) *ClientConn {
 	conn := &ClientConn{client: client}
-	conn.connection = connection{negotiation: newNegotiation()}
-	served := &dispatch[*ClientConn]{dispatcher: client.dispatcher, conn: conn, negotiation: conn.negotiation}
-	conn.link = newLink(stream, served, client.logger, client.limits)
-	conn.elicitations = newURLElicitations(conn.limits.OutstandingElicitations)
+	conn.connection = newConnection(conn, client.dispatcher, stream, client.logger, client.limits)
 	return conn
 }
 
@@ -227,9 +225,8 @@ func (c *Client) Conns() iter.Seq[*ClientConn] { return c.conns.all() }
 type ClientConn struct {
 	connection
 
-	client       *Client
-	turns        clientTurns
-	elicitations *urlElicitations
+	client *Client
+	turns  clientTurns
 }
 
 func (c *ClientConn) session(id SessionID) *ClientSession {

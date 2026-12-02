@@ -5,15 +5,7 @@ import (
 	"fmt"
 )
 
-// Default bounds on the connection-owned populations a peer can grow without an
-// application deliberately retaining each member. They bound counts, not memory:
-// one legal message can still be large.
-const (
-	defaultQueuedDeliveries        = 1024
-	defaultInflightRequests        = 1024
-	defaultPendingCalls            = 1024
-	defaultOutstandingElicitations = 1024
-)
+const defaultLimit = 1024
 
 // Limits bounds the protocol state one connection holds. A zero field takes its
 // default of 1024; a negative one is refused at construction.
@@ -34,38 +26,24 @@ type Limits struct {
 	OutstandingElicitations int
 }
 
-func (l Limits) resolve() Limits {
-	for _, bound := range []struct {
-		value    *int
-		fallback int
-	}{
-		{&l.QueuedDeliveries, defaultQueuedDeliveries},
-		{&l.InflightRequests, defaultInflightRequests},
-		{&l.PendingCalls, defaultPendingCalls},
-		{&l.OutstandingElicitations, defaultOutstandingElicitations},
-	} {
-		if *bound.value == 0 {
-			*bound.value = bound.fallback
-		}
-	}
-	return l
-}
-
-func (l Limits) check() error {
+func (l Limits) resolve() (Limits, error) {
 	for _, bound := range []struct {
 		name  string
-		value int
+		value *int
 	}{
-		{"QueuedDeliveries", l.QueuedDeliveries},
-		{"InflightRequests", l.InflightRequests},
-		{"PendingCalls", l.PendingCalls},
-		{"OutstandingElicitations", l.OutstandingElicitations},
+		{"QueuedDeliveries", &l.QueuedDeliveries},
+		{"InflightRequests", &l.InflightRequests},
+		{"PendingCalls", &l.PendingCalls},
+		{"OutstandingElicitations", &l.OutstandingElicitations},
 	} {
-		if bound.value < 0 {
-			return fmt.Errorf("acp: Limits.%s is %d; a bound cannot be negative", bound.name, bound.value)
+		if *bound.value < 0 {
+			return Limits{}, fmt.Errorf("acp: Limits.%s is %d; a bound cannot be negative", bound.name, *bound.value)
+		}
+		if *bound.value == 0 {
+			*bound.value = defaultLimit
 		}
 	}
-	return nil
+	return l, nil
 }
 
 // ErrLimitExceeded reports that a [Limits] bound was reached. The wrapped detail

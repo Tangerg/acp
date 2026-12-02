@@ -53,11 +53,11 @@ func newQueue(limit int) *queue {
 
 // push queues a message, refusing it when the queue is full. A refusal is the
 // connection's to act on.
-func (q *queue) push(pending delivery) bool {
+func (q *queue) push(pending delivery) error {
 	q.mu.Lock()
 	if len(q.pending) >= q.limit {
 		q.mu.Unlock()
-		return false
+		return limitError(errTooManyQueued, q.limit)
 	}
 	q.pending = append(q.pending, pending)
 	q.mu.Unlock()
@@ -67,7 +67,7 @@ func (q *queue) push(pending delivery) bool {
 	default:
 		// Already awake: the slice carries the work.
 	}
-	return true
+	return nil
 }
 
 func (q *queue) take() []delivery {

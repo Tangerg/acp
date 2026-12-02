@@ -111,7 +111,8 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 	if config.NewSession == nil || config.Prompt == nil {
 		return nil, errors.New("acp: AgentConfig requires NewSession and Prompt")
 	}
-	if err := config.Limits.check(); err != nil {
+	limits, err := config.Limits.resolve()
+	if err != nil {
 		return nil, err
 	}
 	auth, err := newAuthenticationMethods(config.AuthMethods, config.Authenticate != nil)
@@ -127,7 +128,7 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 		info:         deepCopy(config.Info),
 		meta:         deepCopy(config.Meta),
 		logger:       config.Logger,
-		limits:       config.Limits,
+		limits:       limits,
 		capabilities: capabilities,
 		auth:         auth,
 		dispatcher:   dispatcher,
@@ -231,10 +232,7 @@ func (a *Agent) Connect(ctx context.Context, transport Transport) (*AgentConn, e
 // newAgentConn assembles a connection whose read loop has not started.
 func newAgentConn(agent *Agent, stream Connection) *AgentConn {
 	conn := &AgentConn{agent: agent}
-	conn.connection = connection{negotiation: newNegotiation()}
-	served := &dispatch[*AgentConn]{dispatcher: agent.dispatcher, conn: conn, negotiation: conn.negotiation}
-	conn.link = newLink(stream, served, agent.logger, agent.limits)
-	conn.elicitations = newURLElicitations(conn.limits.OutstandingElicitations)
+	conn.connection = newConnection(conn, agent.dispatcher, stream, agent.logger, agent.limits)
 	return conn
 }
 
@@ -267,9 +265,8 @@ func (a *Agent) Conns() iter.Seq[*AgentConn] { return a.conns.all() }
 type AgentConn struct {
 	connection
 
-	agent        *Agent
-	turns        agentTurns
-	elicitations *urlElicitations
+	agent *Agent
+	turns agentTurns
 }
 
 // session returns the handle for a session on this connection.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"iter"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -15,7 +16,18 @@ import (
 // outbound methods, which hold the payload to that agreement.
 type connection struct {
 	*link
-	negotiation *negotiation
+	negotiation  *negotiation
+	elicitations *urlElicitations
+}
+
+func newConnection[Conn any](peer Conn, methods *dispatcher[Conn], stream Connection, logger *slog.Logger, limits Limits) connection {
+	negotiation := newNegotiation()
+	served := &dispatch[Conn]{dispatcher: methods, conn: peer, negotiation: negotiation}
+	return connection{
+		link:         newLink(stream, served, logger, limits),
+		negotiation:  negotiation,
+		elicitations: newURLElicitations(limits.OutstandingElicitations),
+	}
 }
 
 // Negotiated reports what initialize settled, as a copy, and the zero value

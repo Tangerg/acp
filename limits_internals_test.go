@@ -58,13 +58,7 @@ func TestABacklogPastItsBoundEndsTheConnection(t *testing.T) {
 	waitEnded(ctx, t, agentConn, errTooManyQueued)
 }
 
-// A peer that opens more requests than this side will serve is refused, and the
-// refusal is the one the read loop already ends the connection on — the same path
-// a reused identifier takes, which TestReusingAnActiveRequestIDEndsTheConnection
-// proves end to end.
-//
-// The bound itself is checked here rather than over the wire because filling it
-// over the wire would race the delivery bound.
+// Drive request admission directly so the delivery bound cannot be hit first.
 func TestTooManyInflightRequestsIsRefused(t *testing.T) {
 	conn := newTestAgentConnWith(t, Limits{InflightRequests: testBound})
 
@@ -106,7 +100,10 @@ func TestManySessionsDoNotEndTheConnection(t *testing.T) {
 // A zero field takes the default for that field, so raising one bound does not
 // silently drop the other three to nothing.
 func TestAZeroLimitTakesItsDefault(t *testing.T) {
-	resolved := Limits{QueuedDeliveries: 7}.resolve()
+	resolved, err := (Limits{QueuedDeliveries: 7}).resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if resolved.QueuedDeliveries != 7 {
 		t.Fatalf("QueuedDeliveries resolved to %d, want the stated 7", resolved.QueuedDeliveries)
@@ -126,9 +123,14 @@ func TestAZeroLimitTakesItsDefault(t *testing.T) {
 	// And the connection reads the resolved value, so the bound in an error message
 	// is the effective one rather than the field the caller left zero.
 	conn := newTestAgentConnWith(t, Limits{})
-	if conn.limits.QueuedDeliveries != documentedDefault {
-		t.Fatalf("the link holds bound %d, want the resolved default %d",
-			conn.limits.QueuedDeliveries, documentedDefault)
+	for range documentedDefault {
+		if pushErr := conn.queue.push(delivery{}); pushErr != nil {
+			t.Fatalf("queue refused a delivery below its default: %v", pushErr)
+		}
+	}
+	if pushErr := conn.queue.push(delivery{}); !errors.Is(pushErr, errTooManyQueued) ||
+		pushErr.Error() != fmt.Sprintf("%s (limit %d)", errTooManyQueued, documentedDefault) {
+		t.Fatalf("full queue returned %v, want the effective bound %d", pushErr, documentedDefault)
 	}
 }
 

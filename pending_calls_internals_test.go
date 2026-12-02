@@ -195,7 +195,7 @@ func TestPendingCallAdmissionReleasesUnsentAndCompletedReservations(t *testing.T
 	if _, err := pending.begin(nil, nil); !errors.Is(err, ErrConnectionClosed) {
 		t.Fatalf("closed admission returned %v", err)
 	}
-	if err := (Limits{PendingCalls: -1}).check(); err == nil {
+	if _, err := (Limits{PendingCalls: -1}).resolve(); err == nil {
 		t.Fatal("negative outbound bound was accepted")
 	}
 }

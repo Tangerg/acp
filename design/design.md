@@ -738,8 +738,9 @@ check for an identifier that old.
 These counts bound how much state a peer can create. They are not memory proofs
 because one legal message can still be large.
 
-The four are `Limits` on both configurations, with a zero field taking the
-default and a negative one refused at construction. The delivery backlog is the
+Both peer constructors resolve `Limits` once. A zero field takes the default
+and a negative one fails construction. Each connection gives the effective
+bound to the registry that enforces it and reports a breach. The delivery backlog is the
 one an honest connection most readily reaches: a turn's `session/update` stream
 is produced by an agent and consumed by a handler that may render it, so its depth
 is a fact about the application rather than the protocol. A constant chosen here

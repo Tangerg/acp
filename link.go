@@ -61,8 +61,6 @@ type link struct {
 	transport Connection
 	side      side
 	logger    *slog.Logger
-	// limits is resolved, so every bound read from here is the effective one.
-	limits Limits
 
 	life     *lifetime
 	calls    *calls
@@ -76,12 +74,10 @@ func newLink(transport Connection, half side, logger *slog.Logger, limits Limits
 		// protocol stream, so a well-meant default logger would corrupt it.
 		logger = slog.New(slog.DiscardHandler)
 	}
-	limits = limits.resolve()
 	return &link{
 		transport: transport,
 		side:      half,
 		logger:    logger,
-		limits:    limits,
 		life:      newLifetime(),
 		calls:     newCalls(limits.PendingCalls),
 		requests:  newRequests(limits.InflightRequests),
@@ -202,11 +198,11 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 }
 
 func (l *link) enqueue(pending delivery) bool {
-	if l.queue.push(pending) {
-		return true
+	if err := l.queue.push(pending); err != nil {
+		l.endReading(err)
+		return false
 	}
-	l.endReading(limitError(errTooManyQueued, l.limits.QueuedDeliveries))
-	return false
+	return true
 }
 
 // deliverLoop owns the moment the connection becomes observably over: it is the
