@@ -851,6 +851,13 @@ cannot reuse it. The response commits that reservation only for the known
 it back. Once accepted, the ID remains unique until a completion is successfully
 written or the bound described under resource limits forgets it.
 
+The client publishes its decision after encoding the result and before handing
+it to the transport. A peer can observe the bytes and send a completion during
+the write. A handler or encoding error releases the reservation before the error
+response goes out. A response write failure ends the connection. The agent
+applies the same state transition when the ordered delivery loop receives the
+answer.
+
 Completion has its own in-flight state. Removing the ID before the write would
 make a context deadline lose an interaction even when the transport proved it
 committed no bytes; leaving it generally reusable would let two concurrent

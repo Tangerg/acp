@@ -494,26 +494,40 @@ func (l *link) writeResponse(call *inboundRequest, claim requestClaim, result an
 		l.endReading(fmt.Errorf("acp: awaiting request-scoped writes before responding: %w", err))
 		return nil
 	}
-	if result == nil && handlerErr == nil {
-		handlerErr = newError(ErrorCodeInternalError, "request handler returned neither a result nor an error")
+	encoded, err := l.encodeResult(call.method, result, handlerErr)
+	if err != nil {
+		result = nil
 	}
-	if handlerErr == nil {
-		encoded, err := encodePayload(result)
-		if err == nil {
-			if !l.write(ctx, &jsonrpc.Response{ID: call.id, Result: encoded}) {
-				return nil
-			}
+	if call.replyReady != nil {
+		call.replyReady(result)
+	}
+	if err == nil {
+		if l.write(ctx, &jsonrpc.Response{ID: call.id, Result: encoded}) {
 			return result
 		}
-		l.logger.Error("encoding a result failed", slog.String("method", call.method), slog.Any("error", err))
-		handlerErr = newError(ErrorCodeInternalError, "response result could not be encoded")
+		return nil
 	}
 	// Acting on $/cancel_request permits only a valid result or -32800.
 	if claim.cancelled {
-		handlerErr = newError(ErrorCodeRequestCancelled, "request cancelled")
+		err = newError(ErrorCodeRequestCancelled, "request cancelled")
 	}
-	l.writeErrorResponse(ctx, call.id, l.wireError(call.method, handlerErr))
+	l.writeErrorResponse(ctx, call.id, l.wireError(call.method, err))
 	return nil
+}
+
+func (l *link) encodeResult(method string, result any, handlerErr error) (json.RawMessage, error) {
+	if handlerErr != nil {
+		return nil, handlerErr
+	}
+	if result == nil {
+		return nil, newError(ErrorCodeInternalError, "request handler returned neither a result nor an error")
+	}
+	encoded, err := encodePayload(result)
+	if err != nil {
+		l.logger.Error("encoding a result failed", slog.String("method", method), slog.Any("error", err))
+		return nil, newError(ErrorCodeInternalError, "response result could not be encoded")
+	}
+	return encoded, nil
 }
 
 func (l *link) writeErrorResponse(ctx context.Context, id jsonrpc.ID, failure *Error) {

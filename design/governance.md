@@ -57,7 +57,7 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Elicitation modes | Registration uses the negotiated mode before reserving an ID or invoking a handler. | Both explicit single-mode advertisements tested with both handlers installed |
 | Prompt completion | Result selection removes the agent turn under its lock. The second commit, post-write release and unused admission hook were deleted. | Tested with the next prompt arriving during the first response write |
 | Session announcements | The response worker retires its request slot and runs the callback as work already owned by the connection. | Shutdown during a successful write reproduced and fixed |
-| URL completion | Check completion and identifier reuse when a peer sees the answer during its write. | Open |
+| URL completion | Both peers resolve the reservation from the create decision. The writer publishes it after encoding and before handing the response to the transport. | Reproduced lost completion and premature duplicate refusal with a paused response write |
 | Generation scope | The manifest repeats the payload names already identified by method planning. | Open |
 
 Review new candidates against the contract tests and the actual callers. Byte

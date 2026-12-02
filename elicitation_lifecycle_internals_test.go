@@ -8,6 +8,47 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
+func TestURLCreateDecisionIsVisibleDuringItsResponseWrite(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		result         *CreateElicitationResponse
+		wantCompletion bool
+	}{
+		{"accept", &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, true},
+		{"decline", &CreateElicitationResponse{Value: &CreateElicitationResponseDecline{}}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var completed int
+			conn := newTestClientConnWith(t, ClientConfig{Elicitation: &ElicitationHandlers{
+				URL: func(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode) (*CreateElicitationResponse, error) {
+					return test.result, nil
+				},
+				Complete: func(context.Context, *ClientConn, *CompleteElicitationNotification) { completed++ },
+			}})
+			conn.negotiation.accept(Negotiated{ClientCapabilities: conn.client.capabilities})
+			stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
+			conn.transport = stream
+			request := rawCall(1, methodElicitationCreate,
+				`{"message":"sign in","mode":"url","url":"https://example.invalid/","elicitationId":"page","sessionId":"s"}`)
+			call, err := conn.requests.accept(t.Context(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn.deliverCall(call, request)
+			response := (<-stream.observed).(*jsonrpc.Response)
+			if test.wantCompletion {
+				conn.deliver(delivery{message: rawNotification(methodElicitationComplete, `{"elicitationId":"page"}`)})
+			}
+			_, reuseErr := conn.elicitations.reserve("page")
+			close(stream.resume)
+			conn.life.work.Wait()
+			if response.Error != nil || reuseErr != nil || (completed == 1) != test.wantCompletion {
+				t.Fatalf("response error = %s, reuse = %v, completions = %d", response.Error, reuseErr, completed)
+			}
+		})
+	}
+}
+
 func TestURLLifecycleCommitsOnlyAcceptedElicitations(t *testing.T) {
 	elicitations := newURLElicitations(1)
 
@@ -24,13 +65,13 @@ func TestURLLifecycleCommitsOnlyAcceptedElicitations(t *testing.T) {
 	if _, outstanding := elicitations.beginCompletion("same"); outstanding {
 		t.Fatal("a provisional elicitation was treated as accepted")
 	}
-	declined.reject()
+	declined.decide(false)
 
 	accepted, err := elicitations.reserve("same")
 	if err != nil {
 		t.Fatalf("the declined elicitation did not release its ID: %v", err)
 	}
-	accepted.accept()
+	accepted.decide(true)
 	completion, outstanding := elicitations.beginCompletion("same")
 	if !outstanding {
 		t.Fatal("the accepted elicitation was not outstanding")
@@ -66,9 +107,9 @@ func TestCallerCancellationStillObservesAStateOwningResponse(t *testing.T) {
 	life.mu.Unlock()
 	l := &link{life: life, calls: newCalls(defaultPendingCalls)}
 	call, beginErr := l.calls.begin(func(*jsonrpc.Response) error {
-		reservation.accept()
+		reservation.decide(true)
 		return nil
-	}, reservation.reject)
+	}, func() { reservation.decide(false) })
 	if beginErr != nil {
 		t.Fatal(beginErr)
 	}
@@ -91,7 +132,7 @@ func TestAStaleCompletionCannotChangeAReusedID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first.accept()
+	first.decide(true)
 	stale, ok := elicitations.beginCompletion("same")
 	if !ok {
 		t.Fatal("begin first completion")
@@ -102,7 +143,7 @@ func TestAStaleCompletionCannotChangeAReusedID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second.accept()
+	second.decide(true)
 	stale.unsent()
 
 	if !elicitations.receiveCompletion("same") {
@@ -119,7 +160,7 @@ func TestTheOldestOutstandingElicitationIsForgottenAtTheBound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		reservation.accept()
+		reservation.decide(true)
 	}
 	if _, err := elicitations.reserve("third"); err != nil {
 		t.Fatalf("a new elicitation was refused at the bound: %v", err)

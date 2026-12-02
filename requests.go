@@ -27,6 +27,9 @@ type inboundRequest struct {
 	method string
 	// params is the request's params, decoded once in wire order.
 	params any
+	// replyReady publishes the encoded result's effect before the peer can
+	// react to it during Write. Registration sets it only for a stateful reply.
+	replyReady func(result any)
 
 	ctx     context.Context //nolint:containedctx // this record owns the inbound request's lifetime.
 	cancel  context.CancelFunc

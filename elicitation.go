@@ -214,20 +214,17 @@ func (c *AgentConn) createURLElicitation(
 		return nil, err
 	}
 	response := new(CreateElicitationResponse)
+	reject := func() { reservation.decide(false) }
 	call, err := c.sendElicitation(ctx, request, parent, func(answer *jsonrpc.Response) error {
 		if decodeErr := decodeResponse(answer, response); decodeErr != nil {
-			reservation.reject()
+			reject()
 			return decodeErr
 		}
-		if response.accepted() {
-			reservation.accept()
-		} else {
-			reservation.reject()
-		}
+		reservation.decide(response.accepted())
 		return nil
-	}, reservation.reject)
+	}, reject)
 	if err != nil {
-		reservation.reject()
+		reject()
 		return nil, err
 	}
 	if _, awaitErr := c.await(ctx, call); awaitErr != nil {
@@ -356,13 +353,11 @@ func (c *ClientConn) registerElicitation(call *inboundRequest) registration {
 	if err != nil {
 		return answered(nil, err)
 	}
-	return registration{finished: func(written any) {
-		if response, ok := written.(*CreateElicitationResponse); ok && response.accepted() {
-			reservation.accept()
-			return
-		}
-		reservation.reject()
-	}}
+	call.replyReady = func(result any) {
+		response, _ := result.(*CreateElicitationResponse)
+		reservation.decide(response.accepted())
+	}
+	return registration{}
 }
 
 // serveElicitation routes an elicitation to the handler for its mode. A form is

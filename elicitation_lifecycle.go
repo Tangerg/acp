@@ -84,18 +84,15 @@ func (u *urlElicitations) forgetOldestOutstanding() bool {
 	return true
 }
 
-func (e *urlElicitation) accept() {
+func (e *urlElicitation) decide(accepted bool) {
 	e.owner.mu.Lock()
 	defer e.owner.mu.Unlock()
-	if e.current(urlElicitationReserved) {
-		e.state = urlElicitationOutstanding
+	if !e.current(urlElicitationReserved) {
+		return
 	}
-}
-
-func (e *urlElicitation) reject() {
-	e.owner.mu.Lock()
-	defer e.owner.mu.Unlock()
-	if e.current(urlElicitationReserved) {
+	if accepted {
+		e.state = urlElicitationOutstanding
+	} else {
 		delete(e.owner.entries, e.id)
 	}
 }
