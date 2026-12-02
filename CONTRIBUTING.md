@@ -62,7 +62,9 @@ go run ./internal/cmd/schemagen -check
 ```
 
 CI additionally runs fuzz targets, the declared module floor, platform-specific
-lint, and the cross-compilation matrix. Run a fuzz target locally with:
+lint, and the cross-compilation matrix. Its generation check builds the tool
+without the public SDK sources so generation can start from a fresh schema pin.
+Run a fuzz target locally with:
 
 ```sh
 go test . -run '^$' -fuzz FuzzName -fuzztime=30s

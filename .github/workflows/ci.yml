@@ -359,16 +359,15 @@ jobs:
       - name: go mod tidy is a no-op
         run: go mod tidy -diff
 
-      # The protocol types are generated from the vendored schema and committed,
-      # so that go get needs no generator and pkg.go.dev has something to
-      # document. This is what keeps the committed output honest: the same promise
-      # as go mod tidy -diff, applied to schema.gen.go and to the exported-surface
-      # list produced from method payloads and Go-specific roots.
-      #
-      # It also proves the generator is deterministic. Go map iteration is not,
-      # and a generator that depended on it would pass locally and fail here.
-      - name: the generator is a no-op
-        run: go run ./internal/cmd/schemagen -check
+      # The generator must build before the public SDK exists. The original
+      # checkout supplies the pinned inputs and the outputs to verify.
+      - name: Verify generated outputs with an independently built generator
+        run: |
+          build_dir=$(mktemp -d)
+          trap 'rm -rf -- "$build_dir"' EXIT
+          cp go.mod go.sum "$build_dir/"
+          cp -R internal "$build_dir/"
+          go -C "$build_dir" run ./internal/cmd/schemagen -root "$PWD" -check
 
   cross:
     name: cross-compile

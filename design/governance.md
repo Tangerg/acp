@@ -9,7 +9,8 @@ boundaries.
 ## Package dependencies
 
 These are the production imports within this module. The generator reads files
-and emits source at development time. It has no runtime dependency on the SDK.
+and emits source at development time. CI builds it with only the module metadata
+and internal packages, then checks the outputs against the original checkout.
 
 ```text
 examples/agent, examples/client -> acp
@@ -134,3 +135,4 @@ passed before editing. The package dependency map above also covers this pass.
 | Protocol error matching | Fixed. Matching an ACP error against a wrapped or joined target used to search inside that target. Code comparison now follows the Go error contract. Wrapping the reported error preserves sentinel and code matches. |
 | Pending calls and terminal cleanup | Fixed. Cancellation during delivery could send a cancellation for a reply already in hand. The pending-call registry decides whether a remote reply is still owed and retains connection-owned observers. Terminal cleanup still retries only a local capacity refusal. |
 | Go type compatibility | The release checker caught a function field that made the in-memory transport lose comparability. The endpoint now references the shared pair state. A compile-time assertion preserves the released type contract. |
+| Generator dependency direction | CI builds the generator without the public SDK sources. In an isolated copy, an import of the SDK passed the previous generation check and failed the new one. A clean generation with only the pinned JSON inputs reproduced all four tracked outputs. |
