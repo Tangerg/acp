@@ -9,6 +9,9 @@ Design decisions live in [`design/design.md`](./design/design.md). API doc comme
 contracts. Each repository check documents the failure it prevents in `.golangci.yml`, `ci.yml`, or its own
 script.
 
+For the dependency graph, state owners and current refactoring work, see the
+[architecture map and work log](./design/governance.md).
+
 ## Requirements
 
 - **Go at least as new as the `go` directive in [go.mod](./go.mod).** CI tests
