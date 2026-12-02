@@ -11,7 +11,8 @@ import (
 // A Transport establishes one logical ACP connection.
 type Transport interface {
 	// Connect establishes the connection. The context scopes establishing it,
-	// not the connection's lifetime.
+	// not the connection's lifetime. Each built-in transport consumes its first
+	// attempt even when setup is cancelled or fails.
 	Connect(ctx context.Context) (Connection, error)
 }
 

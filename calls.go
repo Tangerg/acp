@@ -66,8 +66,7 @@ func (c *calls) begin(accept func(*jsonrpc.Response) error, abandon func()) (out
 	return outboundCall{id: id, completed: completed}, nil
 }
 
-// take removes the call a response answers. A response nobody is waiting for is
-// discarded, and cannot revive a retired call.
+// take releases a slot when its response arrives or its write fails.
 func (c *calls) take(id jsonrpc.ID) *pendingCall {
 	c.mu.Lock()
 	defer c.mu.Unlock()

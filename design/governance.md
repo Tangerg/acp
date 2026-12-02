@@ -136,3 +136,20 @@ passed before editing. The package dependency map above also covers this pass.
 | Pending calls and terminal cleanup | Fixed. Cancellation during delivery could send a cancellation for a reply already in hand. The pending-call registry decides whether a remote reply is still owed and retains connection-owned observers. Terminal cleanup still retries only a local capacity refusal. |
 | Go type compatibility | The release checker caught a function field that made the in-memory transport lose comparability. The endpoint now references the shared pair state. A compile-time assertion preserves the released type contract. |
 | Generator dependency direction | CI builds the generator without the public SDK sources. In an isolated copy, an import of the SDK passed the previous generation check and failed the new one. A clean generation with only the pinned JSON inputs reproduced all four tracked outputs. |
+
+### Follow-up verification
+
+| Area | Observed result |
+| --- | --- |
+| Public contracts | Compared with `v0.4.0`, the pinned release checker reported one compatible addition, `(*jsonrpc.Response).DecodePayload`. The schema pin, four generated artifacts and 25 standard methods match the starting commit. |
+| Runtime and interoperability | Full race suites passed on Go 1.27.3 and 1.27.4 on macOS arm64. Each of the four fuzz targets passed a 30-second run. Reference SDK 2.9.1 reproduced all 165 fixture expectations and five subprocess transcripts byte for byte. The three recorded Zed sessions replayed. |
+| Process ownership | The example client connected to a real child process, approved the write, and appended the requested note while preserving the existing file content. |
+| Portability and tooling | Six cross-target vet and build checks passed. Linux and Windows test sources compiled. Lint and callable reachability passed for Linux, macOS and Windows. Module tidiness, formatting, documentation checks and the benchmark entry points passed. |
+| Dependency scan | Go 1.27.3 had zero affected symbols. Its standard library carries module-level advisory `GO-2026-6859`. The check with Go 1.27.4 reported no findings. |
+
+### Remaining verification and review triggers
+
+The investigations above are closed. Native Linux and Windows race execution
+remains with hosted CI. A schema pin change reopens the routing, bound-type and
+oracle checks. A change to subprocess shutdown reopens verification of signal
+handling and inherited pipes on each native platform.

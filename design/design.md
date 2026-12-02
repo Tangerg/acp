@@ -140,13 +140,10 @@ supplies every annotated payload as a generation root. The generator checks the
 serving side against the sender of each schema envelope and pairs requests with
 their responses. Connection-level cancellation is declared in the protocol
 directory. The extension placeholders admit user-defined method names.
-The Go manifest adds
-protocol plumbing, visibility choices and handle projections. Generation follows
-their transitive references, and CI checks the resulting exported surface.
-The generator refuses rather than
-guesses: a union it cannot discriminate, a numeric bound the Go type does not
-already enforce, or an inline object type stops generation with the definition
-named.
+The Go manifest adds protocol plumbing, visibility choices and handle
+projections. Generation follows their transitive references, and CI checks the
+resulting exported surface. An ambiguous union, an unsupported numeric bound
+or an inline object type stops generation with the definition named.
 
 JSON-RPC envelopes are deliberately not generated. Package `jsonrpc` owns
 JSON-RPC's grammar, and a second set of types for it would be two sources of
@@ -744,6 +741,8 @@ response that would release it arrives on the read loop that is no longer
 reading. The pending-call limit refuses new work before writing it, without
 closing the connection. Observed calls retain their slot after a waiter cancels
 because their late answer may still own a resource or protocol state.
+Taking an answer out of the registry also ends the need for remote cancellation.
+A waiter can leave while the delivery loop is publishing the answer locally.
 
 The URL bound is different again, because the protocol makes
 `elicitation/complete` optional: an honest agent may never send it. Refusing new
