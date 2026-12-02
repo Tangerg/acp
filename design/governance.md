@@ -29,7 +29,7 @@ start within that package.
 
 | Change | Owner and entry point | Evidence |
 | --- | --- | --- |
-| Message grammar, method names, direction and scope | The pinned schema and method directory feed the generator. The manifest defines Go-specific choices. | Generator check, generated round trips, exported surface and schema obligations |
+| Message grammar, method names, direction and scope | The pinned schema and method directory feed the generator. The manifest defines Go-specific choices. | Generator check, generated round trips, dispatcher coverage, exported surface and schema obligations |
 | JSON-RPC envelopes and integer spelling | `jsonrpc` handles envelopes. Both envelope and payload decoding use `internal/jsonnumber`. | Envelope tests, integer fuzzing |
 | Object fields, unions and optional values | `internal/wire` implements codecs used by generated types. `Opt` owns presence and `Meta` owns private copies of extension data. | Wire tests, cross-SDK fixtures, fixed-point fuzzing |
 | Handler configuration, authentication offers and capability gates | Peer constructors bind callbacks. The method gate table relates each method to its advertised capability. `negotiation` publishes the agreement per connection. | Handshake, capability and callback tests |
@@ -62,6 +62,7 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Connection construction | Both peer types build the dispatcher, agreement and resource registries through one constructor. Limits resolve at configuration time and each registry reports its own bound. | Default and custom limits exercised on actual connections |
 | Handshake agreement | Both peers give their accepted wire request and response to the negotiation. It owns the mapping to the immutable public snapshot. | Covered by identity, metadata, authentication filtering and repeated initialize tests |
 | Extension operations | Both public connection types expose the shared connection's `Call` and `Notify` methods directly. | Public request, notification, reserved-name and handshake-order tests |
+| Dispatcher coverage | The generated directory checks the actual bindings of two fully configured peers, including request and notification shape and link-owned cancellation. | A test-only overlay omitting a binding, reversing a shape and binding on the wrong peer was rejected on all three counts |
 
 Review new candidates against the contract tests and the actual callers. Byte
 stream and in-memory transports have distinct resource contracts. The reference

@@ -6,14 +6,14 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// The capability table is hand-maintained, so it is the one thing that can
-// silently fall behind the schema. These hold it against the generated method
-// table and the schema's own capability tree.
+// The capability gates and runtime bindings must agree with the generated
+// method directory and the schema's capability tree.
 
 func TestEveryMethodHasAGate(t *testing.T) {
 	for name := range standardMethods {
@@ -306,13 +306,68 @@ func (s capabilitySchema) reference() string {
 	return ""
 }
 
-func TestTheMethodTableIsTheSizeTheSchemaSays(t *testing.T) {
-	if got, want := len(standardMethods), 25; got != want {
-		t.Fatalf("the method table has %d methods, want %d", got, want)
+func TestRuntimeBindingsMatchTheMethodDirectory(t *testing.T) {
+	agent := &AgentConfig{}
+	client := &ClientConfig{Terminal: &TerminalHandlers{}, Elicitation: &ElicitationHandlers{}}
+	// Populate every callback without keeping another list of method names or
+	// signatures. The constructors only bind these functions.
+	for _, config := range []any{agent, client, client.Terminal, client.Elicitation} {
+		fields := reflect.ValueOf(config).Elem()
+		for i := range fields.NumField() {
+			field := fields.Field(i)
+			if field.Kind() == reflect.Func {
+				field.Set(reflect.MakeFunc(field.Type(), func([]reflect.Value) []reflect.Value {
+					panic("a peer constructor invoked an application handler")
+				}))
+			}
+		}
 	}
-	if standardMethods[methodCancelRequest].side != sideProtocol {
-		t.Error("$/cancel_request belongs to the connection rather than to either peer")
+	a, err := NewAgent(agent)
+	if err != nil {
+		t.Fatal(err)
 	}
+	c, err := NewClient(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMethodBindings(t, a.dispatcher)
+	checkMethodBindings(t, c.dispatcher)
+	// The read loop intercepts cancellation before either dispatcher sees it.
+	for name, descriptor := range standardMethods {
+		if (descriptor.side == sideProtocol) != (name == methodCancelRequest) {
+			t.Errorf("unexpected serving side %d for %s", descriptor.side, name)
+		}
+	}
+	if cancel, ok := standardMethods[methodCancelRequest]; !ok || cancel.shape != shapeNotification {
+		t.Error("the read loop requires a cancellation notification")
+	}
+}
+
+func checkMethodBindings[Conn any](t *testing.T, dispatcher *dispatcher[Conn]) {
+	t.Helper()
+	for name, descriptor := range standardMethods {
+		if descriptor.side != dispatcher.serving {
+			continue
+		}
+		row := dispatcher.methods[name]
+		if row == nil || row.decode == nil {
+			t.Errorf("side %d has no decoder for %s", dispatcher.serving, name)
+			continue
+		}
+		answers := row.serve != nil || row.register != nil
+		notifies := row.notify != nil
+		if answers != (descriptor.shape == shapeRequest) || notifies != (descriptor.shape == shapeNotification) {
+			t.Errorf("%s binding disagrees with the method directory's message shape", name)
+		}
+	}
+	for name := range dispatcher.methods {
+		if descriptor, ok := standardMethods[name]; !ok || descriptor.side != dispatcher.serving {
+			t.Errorf("side %d bound %s outside its method directory", dispatcher.serving, name)
+		}
+	}
+}
+
+func TestMethodScopesFollowTheSessionIDRequirement(t *testing.T) {
 	if !standardMethods[methodSessionDelete].requiresSessionID || standardMethods[methodSessionList].requiresSessionID {
 		t.Error("session scoping does not follow the schema's params")
 	}
