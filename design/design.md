@@ -599,17 +599,17 @@ combining them behind unrelated mutexes would hide the ordering relationships:
 | `calls` | the outbound half: requests sent and not yet answered |
 | `requests` | each inbound request's identity, response claim, settlement, and retained handler work |
 
-Above the link sits one dispatcher per client or agent, generic over the
-connection type, and a connection's link side is that dispatcher bound to it. Its
-rows are built from the configuration at construction, one per method that has a
-handler, so the derived advertisement and inbound dispatch read the same set: a
-method is advertised and served exactly when it has a row. Both peers judge every
-inbound message by the same steps, once and in wire order: initialize first, then
-whether the name is the specification's or reserved for extensions, its shape,
-whether this peer is the one that serves it, the capability gate, and its params,
-decoded once. Every request row is built by one constructor, which is also what
-holds a handler to returning a response or an error. The link itself knows
-JSON-RPC and nothing of the protocol's method table.
+Each client or agent constructs one dispatcher from its configured handlers and
+binds it to each new connection. Its rows determine which capabilities can be
+derived. An explicit advertisement can enable a subset. Admission checks the
+negotiated grant before invoking the bound handler.
+
+The read loop handles JSON-RPC request cancellation immediately. Both peers
+judge the remaining requests and notifications once in wire order. The
+dispatcher checks handshake state, method name, message shape, serving side
+and capability, then decodes the parameters. A registration can choose the
+answer during this ordered stage. Requests dispatched to application handlers use the same
+binding constructor to enforce a response or an error.
 
 Only the reader can signal that no more messages will enter the queue. Closing
 the transport may race a successful read whose response has not yet been queued.
@@ -742,8 +742,8 @@ because one legal message can still be large.
 
 Both peer constructors resolve `Limits` once. A zero field takes the default
 and a negative one fails construction. Each connection gives the effective
-bound to the registry that enforces it and reports a breach. The delivery backlog is the
-one an honest connection most readily reaches: a turn's `session/update` stream
+bound to the registry that enforces it and reports a breach. The delivery backlog
+is the one an honest connection most readily reaches: a turn's `session/update` stream
 is produced by an agent and consumed by a handler that may render it, so its depth
 is a fact about the application rather than the protocol. A constant chosen here
 would decide on every caller's behalf how slow that handler may be before the user

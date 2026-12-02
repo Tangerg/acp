@@ -7,10 +7,9 @@ import (
 	"fmt"
 )
 
-// A methodBinding is how one peer serves one standard method. A peer's rows are
-// built from its configuration, one for each method it has a handler for, and
-// the same set decides the derived advertisement and inbound dispatch: a method
-// is advertised and dispatched to exactly when it has a row.
+// A methodBinding is how one peer serves one standard method. Configured rows
+// supply the derived advertisement. An explicit advertisement can narrow it.
+// Dispatch checks the agreement before invoking a row.
 type methodBinding[Conn any] struct {
 	// decode reads the params as the method's own type, once, in wire order.
 	decode func(json.RawMessage) (any, error)

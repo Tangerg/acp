@@ -312,9 +312,7 @@ func TestRuntimeBindingsMatchTheMethodDirectory(t *testing.T) {
 	// Populate every callback without keeping another list of method names or
 	// signatures. The constructors only bind these functions.
 	for _, config := range []any{agent, client, client.Terminal, client.Elicitation} {
-		fields := reflect.ValueOf(config).Elem()
-		for i := range fields.NumField() {
-			field := fields.Field(i)
+		for _, field := range reflect.ValueOf(config).Elem().Fields() {
 			if field.Kind() == reflect.Func {
 				field.Set(reflect.MakeFunc(field.Type(), func([]reflect.Value) []reflect.Value {
 					panic("a peer constructor invoked an application handler")
