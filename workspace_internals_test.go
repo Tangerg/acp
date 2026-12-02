@@ -56,7 +56,7 @@ func TestTerminalReleaseCanRunWhileWaitingForExit(t *testing.T) {
 func terminalOrderHarness(t *testing.T) (*TerminalHandle, *terminalOrderStream) {
 	t.Helper()
 	conn := newTestAgentConn(t)
-	conn.negotiation.accept(Negotiated{ClientCapabilities: ClientCapabilities{Terminal: true}})
+	conn.negotiation.accept(&InitializeRequest{ClientCapabilities: ClientCapabilities{Terminal: true}}, &InitializeResponse{})
 	conn.negotiation.open()
 	stream := &terminalOrderStream{
 		calls: conn.calls, entered: make(chan struct{}), resume: make(chan struct{}),

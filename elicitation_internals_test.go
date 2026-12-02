@@ -19,9 +19,9 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				conn := newTestAgentConn(t)
-				conn.negotiation.accept(Negotiated{ClientCapabilities: ClientCapabilities{
+				conn.negotiation.accept(&InitializeRequest{ClientCapabilities: ClientCapabilities{
 					Elicitation: OptValue(ElicitationCapabilities{Form: OptValue(ElicitationFormCapabilities{})}),
-				}})
+				}}, &InitializeResponse{})
 				conn.negotiation.open()
 				transport, peerTransport := NewInMemoryTransports()
 				stream, err := transport.Connect(t.Context())
@@ -115,11 +115,11 @@ func TestARequestAnswerCannotOvertakeItsScopedElicitationWrite(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				conn := newTestAgentConn(t)
-				conn.negotiation.accept(Negotiated{ClientCapabilities: ClientCapabilities{
+				conn.negotiation.accept(&InitializeRequest{ClientCapabilities: ClientCapabilities{
 					Elicitation: OptValue(ElicitationCapabilities{
 						Form: OptValue(ElicitationFormCapabilities{}), URL: OptValue(ElicitationURLCapabilities{}),
 					}),
-				}})
+				}}, &InitializeResponse{})
 				conn.negotiation.open()
 				stream := &scopedElicitationStream{
 					entered: make(chan struct{}), resume: make(chan struct{}), messages: make(chan jsonrpc.Message, 2),
@@ -268,7 +268,7 @@ func TestElicitationAdmissionRespectsTheStatedModeSubset(t *testing.T) {
 				Elicitation:  &ElicitationHandlers{Form: formStub, URL: urlStub},
 				Capabilities: &ClientCapabilities{Elicitation: OptValue(test.offered)},
 			})
-			conn.negotiation.accept(Negotiated{ClientCapabilities: conn.client.capabilities})
+			conn.negotiation.accept(&InitializeRequest{ClientCapabilities: conn.client.capabilities}, &InitializeResponse{})
 			row := conn.client.dispatcher.methods[methodElicitationCreate]
 			call := &inboundRequest{params: &CreateElicitationRequest{Value: test.other}}
 			entry := row.register(conn, call)

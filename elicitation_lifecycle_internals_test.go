@@ -25,7 +25,7 @@ func TestURLCreateDecisionIsVisibleDuringItsResponseWrite(t *testing.T) {
 				},
 				Complete: func(context.Context, *ClientConn, *CompleteElicitationNotification) { completed++ },
 			}})
-			conn.negotiation.accept(Negotiated{ClientCapabilities: conn.client.capabilities})
+			conn.negotiation.accept(&InitializeRequest{ClientCapabilities: conn.client.capabilities}, &InitializeResponse{})
 			stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
 			conn.transport = stream
 			request := rawCall(1, methodElicitationCreate,

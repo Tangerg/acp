@@ -447,9 +447,11 @@ are worth stating:
   A later initialize renegotiates, as the reference implementation allows; the
   schema does not forbid it, and refusing it would be a local dialect.
 
-The agreement is a `Negotiated` value, stored once and never mutated. The gate
-reads the stored value directly; `ClientConn.Negotiated` and
-`AgentConn.Negotiated` hand callers a deep copy.
+For each successful handshake, the negotiation builds a `Negotiated` value from
+the request and response and publishes it in one operation. The agent selects
+its offers before answering. The client filters invalid offers before accepting
+the answer. The gate reads the published value directly. Both connection types
+hand callers a deep copy through `Negotiated`.
 
 The connection's completed lifetime removes it from its client's or agent's
 registry, including when completion races registration. `Conns` enumerates live

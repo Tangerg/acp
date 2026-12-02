@@ -364,15 +364,8 @@ func (c *ClientConn) initialize(ctx context.Context) error {
 			return fmt.Errorf("acp: the agent answered initialize with protocol version %d, and this package "+
 				"implements %d and no other", response.ProtocolVersion, CurrentProtocolVersion)
 		}
-		c.negotiation.accept(Negotiated{
-			ClientCapabilities: request.ClientCapabilities,
-			ClientInfo:         request.ClientInfo,
-			ClientMeta:         request.Meta,
-			AgentCapabilities:  response.AgentCapabilities,
-			AgentInfo:          response.AgentInfo,
-			AgentMeta:          response.Meta,
-			AuthMethods:        receivedAuthenticationMethods(response.AuthMethods, request.ClientCapabilities, c.logger),
-		})
+		response.AuthMethods = receivedAuthenticationMethods(response.AuthMethods, request.ClientCapabilities, c.logger)
+		c.negotiation.accept(request, &response)
 		c.negotiation.open()
 		return nil
 	})

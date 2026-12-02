@@ -371,15 +371,7 @@ func (c *AgentConn) registerInitialize(call *inboundRequest) registration {
 	if agent.meta.Len() > 0 {
 		response.Meta = OptValue(deepCopy(agent.meta))
 	}
-	c.negotiation.accept(Negotiated{
-		ClientCapabilities: request.ClientCapabilities,
-		ClientInfo:         request.ClientInfo,
-		ClientMeta:         request.Meta,
-		AgentCapabilities:  response.AgentCapabilities,
-		AgentInfo:          response.AgentInfo,
-		AgentMeta:          response.Meta,
-		AuthMethods:        response.AuthMethods,
-	})
+	c.negotiation.accept(request, response)
 	return answeredThen(response, func(written any) {
 		if written != nil {
 			c.negotiation.open()

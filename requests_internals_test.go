@@ -187,7 +187,7 @@ func TestSessionOpenedSurvivesDeliveryEndingDuringItsSuccessfulWrite(t *testing.
 	}
 	stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
 	conn := newAgentConn(agent, stream)
-	conn.negotiation.accept(Negotiated{})
+	conn.negotiation.accept(&InitializeRequest{}, &InitializeResponse{})
 	conn.run()
 	if !conn.admit(rawCall(1, methodSessionNew, `{"cwd":"/w","mcpServers":[]}`)) {
 		t.Fatal("session/new was not admitted")

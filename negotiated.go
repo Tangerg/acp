@@ -41,8 +41,16 @@ func newNegotiation() *negotiation {
 // agreed returns the current agreement, or nil before initialize was accepted.
 func (n *negotiation) agreed() *Negotiated { return n.agreement.Load() }
 
-func (n *negotiation) accept(agreed Negotiated) {
-	stored := deepCopy(agreed)
+func (n *negotiation) accept(request *InitializeRequest, response *InitializeResponse) {
+	stored := deepCopy(Negotiated{
+		ClientCapabilities: request.ClientCapabilities,
+		ClientInfo:         request.ClientInfo,
+		ClientMeta:         request.Meta,
+		AgentCapabilities:  response.AgentCapabilities,
+		AgentInfo:          response.AgentInfo,
+		AgentMeta:          response.Meta,
+		AuthMethods:        response.AuthMethods,
+	})
 	n.agreement.Store(&stored)
 }
 

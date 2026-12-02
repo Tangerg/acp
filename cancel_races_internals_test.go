@@ -323,7 +323,7 @@ func TestAgentTurnCompletionAndCancellationHaveOneWinner(t *testing.T) {
 func newTestAgentConn(t *testing.T) *AgentConn {
 	t.Helper()
 	conn := newTestAgentConnWith(t, Limits{})
-	conn.negotiation.accept(Negotiated{})
+	conn.negotiation.accept(&InitializeRequest{}, &InitializeResponse{})
 	conn.negotiation.open()
 	return conn
 }
@@ -331,7 +331,7 @@ func newTestAgentConn(t *testing.T) *AgentConn {
 func newTestClientConn(t *testing.T, config ClientConfig) *ClientConn {
 	t.Helper()
 	conn := newTestClientConnWith(t, config)
-	conn.negotiation.accept(Negotiated{})
+	conn.negotiation.accept(&InitializeRequest{}, &InitializeResponse{})
 	conn.negotiation.open()
 	return conn
 }

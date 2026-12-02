@@ -159,7 +159,7 @@ func TestAnUnrecognisedNotificationIsIgnoredSilently(t *testing.T) {
 // that method, whatever the client advertised about itself. The judge used to
 // read the client's own fs capability and blame it in the refusal.
 func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
-	for name, agreed := range map[string]Negotiated{
+	for name, request := range map[string]InitializeRequest{
 		"the client advertised it for itself": {
 			ClientCapabilities: ClientCapabilities{Fs: FileSystemCapabilities{ReadTextFile: true}},
 		},
@@ -167,7 +167,7 @@ func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			conn := newTestAgentConn(t)
-			conn.negotiation.accept(agreed)
+			conn.negotiation.accept(&request, &InitializeResponse{})
 			call, err := conn.requests.accept(t.Context(), inboundFor(jsonrpc.Int64ID(1)))
 			if err != nil {
 				t.Fatal(err)
