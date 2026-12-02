@@ -344,7 +344,7 @@ func (l *link) send(
 	}
 	request := &jsonrpc.Request{ID: call.id, Method: method, Params: encoded}
 	if writeErr := l.transport.Write(ctx, request); writeErr != nil {
-		l.calls.retire(call.id)
+		l.calls.take(call.id)
 		return call, l.writeFailure(ctx, writeErr)
 	}
 	return call, nil
@@ -418,11 +418,10 @@ func (l *link) await(ctx context.Context, call outboundCall) (*jsonrpc.Response,
 			return result.response, result.err
 		default:
 		}
-		if !call.observeLateResponse {
-			l.calls.retire(call.id)
+		if l.calls.cancel(call.id) {
+			//nolint:contextcheck // the caller is done; cancellation needs its own budget.
+			l.cancelRemotely(call.id)
 		}
-		//nolint:contextcheck // the caller is done; cancellation needs its own budget.
-		l.cancelRemotely(call.id)
 		return nil, ctx.Err()
 	case <-l.life.delivered:
 		select {

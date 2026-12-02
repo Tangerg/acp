@@ -28,9 +28,8 @@ type calls struct {
 
 // outboundCall is the handle the goroutine waiting for one call holds.
 type outboundCall struct {
-	id                  jsonrpc.ID
-	completed           <-chan callResult
-	observeLateResponse bool
+	id        jsonrpc.ID
+	completed <-chan callResult
 }
 
 type pendingCall struct {
@@ -64,27 +63,47 @@ func (c *calls) begin(accept func(*jsonrpc.Response) error, abandon func()) (out
 	id := jsonrpc.Int64ID(c.next)
 	completed := make(chan callResult, 1)
 	c.waiting[id] = &pendingCall{completed: completed, accept: accept, abandon: abandon}
-	return outboundCall{id: id, completed: completed, observeLateResponse: accept != nil}, nil
+	return outboundCall{id: id, completed: completed}, nil
 }
 
 // take removes the call a response answers. A response nobody is waiting for is
 // discarded, and cannot revive a retired call.
-func (c *calls) take(id jsonrpc.ID) (*pendingCall, bool) {
+func (c *calls) take(id jsonrpc.ID) *pendingCall {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	pending, waiting := c.waiting[id]
-	if waiting {
-		delete(c.waiting, id)
-		c.signalCapacity()
+	pending := c.waiting[id]
+	if pending != nil {
+		c.remove(id)
 	}
-	return pending, waiting
+	return pending
+}
+
+// cancel reports whether the peer still owes a reply. A connection-owned
+// observer keeps its reservation even after the local caller leaves.
+func (c *calls) cancel(id jsonrpc.ID) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	pending := c.waiting[id]
+	if pending == nil {
+		return false
+	}
+	if pending.accept == nil {
+		c.remove(id)
+	}
+	return true
+}
+
+// remove releases an occupied slot under c.mu.
+func (c *calls) remove(id jsonrpc.ID) {
+	delete(c.waiting, id)
+	c.signalCapacity()
 }
 
 // deliver hands a response to its call. It runs on the delivery loop, so
 // accepting a response finishes before any later message can observe its state.
 func (c *calls) deliver(response *jsonrpc.Response) {
-	pending, waiting := c.take(response.ID)
-	if !waiting {
+	pending := c.take(response.ID)
+	if pending == nil {
 		return
 	}
 	var err error
@@ -96,21 +115,14 @@ func (c *calls) deliver(response *jsonrpc.Response) {
 
 // fail ends a call whose response arrived malformed.
 func (c *calls) fail(id jsonrpc.ID, cause error) {
-	pending, waiting := c.take(id)
-	if !waiting {
+	pending := c.take(id)
+	if pending == nil {
 		return
 	}
 	if pending.abandon != nil {
 		pending.abandon()
 	}
 	pending.completed <- callResult{err: cause}
-}
-
-func (c *calls) retire(id jsonrpc.ID) {
-	c.mu.Lock()
-	delete(c.waiting, id)
-	c.signalCapacity()
-	c.mu.Unlock()
 }
 
 // awaitCapacity waits for a free slot. Cleanup may wait; ordinary callers receive

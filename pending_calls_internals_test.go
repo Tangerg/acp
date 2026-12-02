@@ -10,6 +10,50 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
+func TestCancellationDuringResponseDeliveryLeavesThePeerAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stream, conn := rawAgentConnection(t)
+		defer func() { _ = conn.Close() }()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		entered, release := make(chan struct{}), make(chan struct{})
+		defer close(release)
+		done := make(chan error, 1)
+		go func() {
+			done <- conn.callObserved(ctx, "_observed", nil, func(*jsonrpc.Response) error {
+				close(entered)
+				<-release
+				return nil
+			})
+		}()
+		message, err := stream.Read(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := &jsonrpc.Response{ID: message.(*jsonrpc.Request).ID, Result: []byte("null")}
+		if err := stream.Write(t.Context(), response); err != nil {
+			t.Fatal(err)
+		}
+		<-entered
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("caller returned %v", err)
+		}
+
+		probe, stopProbe := context.WithCancel(t.Context())
+		read := make(chan error, 1)
+		go func() {
+			_, err := stream.Read(probe)
+			read <- err
+		}()
+		synctest.Wait()
+		stopProbe()
+		if err := <-read; !errors.Is(err, context.Canceled) {
+			t.Errorf("peer received another message after its reply: read error = %v", err)
+		}
+	})
+}
+
 func TestCancelledTerminalCreatesRemainBoundedUntilTheirResponsesArrive(t *testing.T) {
 	const bound = 2
 	agent := blockingAgent(t, Limits{PendingCalls: bound}, make(chan struct{}), make(chan struct{}))
@@ -182,7 +226,7 @@ func TestPendingCallAdmissionReleasesUnsentAndCompletedReservations(t *testing.T
 	if _, err := pending.begin(nil, nil); !errors.Is(err, ErrLimitExceeded) {
 		t.Fatalf("full admission returned %v", err)
 	}
-	pending.retire(first.id)
+	pending.take(first.id)
 	second, err := pending.begin(nil, nil)
 	if err != nil {
 		t.Fatal(err)
