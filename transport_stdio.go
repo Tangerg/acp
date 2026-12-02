@@ -26,10 +26,7 @@ func NewStdioTransport() *StdioTransport {
 // Connect opens this process's standard streams as the protocol stream. A
 // transport connects once.
 func (t *StdioTransport) Connect(ctx context.Context) (Connection, error) {
-	if err := t.claim(); err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := t.claim(ctx); err != nil {
 		return nil, err
 	}
 	return newIOConnection(IOConfig{

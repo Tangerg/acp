@@ -289,12 +289,3 @@ func TestAByteStreamReportsAShortWrite(t *testing.T) {
 type shortStreamWriter struct{}
 
 func (shortStreamWriter) Write(data []byte) (int, error) { return len(data) - 1, nil }
-
-func TestAnAlreadyCancelledMemoryTransportDoesNotConnect(t *testing.T) {
-	left, _ := acp.NewInMemoryTransports()
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := left.Connect(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Connect = %v, want context.Canceled", err)
-	}
-}

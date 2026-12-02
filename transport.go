@@ -42,11 +42,11 @@ type Connection interface {
 // Connect claimed it.
 type singleUse struct{ used atomic.Bool }
 
-func (s *singleUse) claim() error {
-	if s.used.CompareAndSwap(false, true) {
-		return nil
+func (s *singleUse) claim(ctx context.Context) error {
+	if !s.used.CompareAndSwap(false, true) {
+		return errTransportUsed
 	}
-	return errTransportUsed
+	return ctx.Err()
 }
 
 var errTransportUsed = errors.New("acp: transport is already connected")

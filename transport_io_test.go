@@ -212,20 +212,26 @@ func TestTransportConfigurationErrorsDoNotPanic(t *testing.T) {
 	}
 }
 
-func TestByteStreamTransportsDoNotOpenAfterSetupCancellation(t *testing.T) {
+func TestEveryTransportClaimsOneAttemptEvenWhenSetupIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	command := exec.CommandContext(context.Background(), "true")
+	memory, _ := acp.NewInMemoryTransports()
 	for name, transport := range map[string]acp.Transport{
 		"IO": acp.NewIOTransport(&acp.IOConfig{
 			Reader: strings.NewReader(""), Writer: io.Discard,
 			Close: func() error { return nil },
 		}),
 		"command": acp.NewCommandTransport(&acp.CommandConfig{Command: command}),
+		"stdio":   acp.NewStdioTransport(),
+		"memory":  memory,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := transport.Connect(ctx); !errors.Is(err, context.Canceled) {
 				t.Fatalf("Connect returned %v, want context.Canceled", err)
+			}
+			if _, err := transport.Connect(ctx); err == nil || errors.Is(err, context.Canceled) {
+				t.Errorf("second Connect = %v, want transport already used", err)
 			}
 		})
 	}

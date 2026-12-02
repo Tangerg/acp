@@ -33,10 +33,7 @@ type InMemoryTransport struct {
 
 // Connect opens this end of the pair. Each end connects once.
 func (t *InMemoryTransport) Connect(ctx context.Context) (Connection, error) {
-	if err := t.claim(); err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := t.claim(ctx); err != nil {
 		return nil, err
 	}
 	return &t.conn, nil

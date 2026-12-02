@@ -14,6 +14,26 @@ import (
 	"github.com/Tangerg/acp"
 )
 
+func TestCommandRejectsConfiguredStreamsBeforeTakingOwnership(t *testing.T) {
+	for _, stream := range []string{"stdin", "stdout"} {
+		t.Run(stream, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "unused")
+			if stream == "stdin" {
+				cmd.Stdin = new(bytes.Reader)
+			} else {
+				cmd.Stdout = io.Discard
+			}
+			stdin, stdout := cmd.Stdin, cmd.Stdout
+			if _, err := acp.NewCommandTransport(&acp.CommandConfig{Command: cmd}).Connect(t.Context()); err == nil {
+				t.Fatal("accepted a command that already owns a protocol stream")
+			}
+			if cmd.Stdin != stdin || cmd.Stdout != stdout || cmd.WaitDelay != 0 || cmd.Process != nil {
+				t.Fatal("failed setup modified the caller's command")
+			}
+		})
+	}
+}
+
 func TestCommandShutdownJoinsInheritedDiagnosticPipes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fixture uses POSIX process inheritance")
@@ -60,8 +80,14 @@ func TestCommandShutdownReportsDiagnosticWriteFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = stream.Close() })
-			if err := stream.Close(); !errors.Is(err, want) {
-				t.Fatalf("Close = %v, want diagnostic failure %v", err, want)
+			closed := make(chan error, 2)
+			for range cap(closed) {
+				go func() { closed <- stream.Close() }()
+			}
+			for range cap(closed) {
+				if err := <-closed; !errors.Is(err, want) {
+					t.Errorf("Close = %v, want diagnostic failure %v", err, want)
+				}
 			}
 		})
 	}

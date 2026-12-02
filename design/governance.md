@@ -126,6 +126,6 @@ passed before editing. The package dependency map above also covers this pass.
 | --- | --- |
 | Correlating an invalid response | Fixed. The byte-stream test and JSON-RPC tests reproduced a lost call ID when the version was wrong or missing. A request with the same ID stays in the incoming namespace. |
 | In-memory message and shutdown ownership | Fixed. Reusing a request, result or error buffer after a write used to change the peer's message. The write now hands off an independent envelope. One close signal releases blocked operations at both ends. |
-| Transport setup and process release | Trace single-use admission and subprocess cleanup through the built-in transports. |
+| Transport setup and process release | All four transports use one rule to claim their first setup attempt. The command transport validates ownership before taking pipes and gives the existing stream release callback both pipe shutdown and process reaping. Concurrent closers observe the same diagnostic failure. |
 | Generation consistency | Compare method annotations with the actual request, response and notification routes in the pinned schema. |
 | Resource and data boundaries | Check which component validates a reply, retains an outbound observer and decides whether cleanup can retry. |

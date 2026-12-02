@@ -53,10 +53,7 @@ func NewIOTransport(config *IOConfig) *IOTransport {
 // Connect hands the streams to the connection, whose Close releases them. A
 // transport connects once.
 func (t *IOTransport) Connect(ctx context.Context) (Connection, error) {
-	if err := t.claim(); err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := t.claim(ctx); err != nil {
 		return nil, err
 	}
 	if t.config.Reader == nil || t.config.Writer == nil || t.config.Close == nil {

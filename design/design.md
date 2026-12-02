@@ -260,7 +260,10 @@ non-zero after a shutdown request has still stopped. Expected exit status and
 bounded pipe drainage are ignored; unexpected copy errors and failure to reap
 remain connection errors. `transport_command.go` owns this process lifecycle,
 and `transport_io.go` owns byte framing and stream release for every byte-stream
-transport.
+transport. During setup the command transport owns both ends of each pipe. On
+start the child inherits its ends, and the stream's one release callback closes
+the parent ends before waiting for the process. Concurrent closers receive the
+same completed result.
 
 `NewInMemoryTransports` uses one unbuffered message channel per direction. A
 write snapshots the envelope and its raw members before handing them to the
