@@ -63,6 +63,7 @@ Baseline `08b2c94` passed `go test -race -count=1 ./...` and
 | Handshake agreement | Both peers give their accepted wire request and response to the negotiation. It owns the mapping to the immutable public snapshot. | Covered by identity, metadata, authentication filtering and repeated initialize tests |
 | Extension operations | Both public connection types expose the shared connection's `Call` and `Notify` methods directly. | Public request, notification, reserved-name and handshake-order tests |
 | Dispatcher coverage | The generated directory checks the actual bindings of two fully configured peers, including request and notification shape and link-owned cancellation. | A test-only overlay omitting a binding, reversing a shape and binding on the wrong peer was rejected on all three counts |
+| Shutdown and delivery | The delivery loop selects the context when draining notifications. The queue no longer selects a handler context, and public `Wait` calls the lifetime owner directly. | Tested with shutdown both before and during notification delivery |
 
 Review new candidates against the contract tests and the actual callers. Byte
 stream and in-memory transports have distinct resource contracts. The reference

@@ -1,9 +1,6 @@
 package acp
 
-import (
-	"context"
-	"sync"
-)
+import "sync"
 
 // queue holds every inbound message until the ordered part of its lifecycle has
 // run, which keeps two promises: a turn's session/update stream is delivered in
@@ -32,19 +29,6 @@ type queue struct {
 type delivery struct {
 	message any
 	call    *inboundRequest
-}
-
-// serveContext is the context a delivery's handling runs under. A call keeps its
-// own request context. A notification drained after the connection began ending
-// is still delivered, under a context that is not cancelled with it.
-func (d delivery) serveContext(connection context.Context) context.Context {
-	if d.call != nil {
-		return d.call.ctx
-	}
-	if connection.Err() != nil {
-		return context.WithoutCancel(connection)
-	}
-	return connection
 }
 
 func newQueue(limit int) *queue {

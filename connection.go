@@ -47,7 +47,7 @@ func (c *connection) Close() error { return c.close() }
 // Wait blocks until the connection has ended and everything it owns has stopped,
 // and reports nil for a local close or a peer that hung up cleanly, and otherwise
 // the first read, write or release failure. Every caller sees the same value.
-func (c *connection) Wait() error { return c.wait() }
+func (c *connection) Wait() error { return c.life.wait() }
 
 // awaitOpen waits until this side may send, which on an agent is after its
 // first initialize answer is on the wire.

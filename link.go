@@ -237,7 +237,12 @@ func (l *link) deliver(pending delivery) {
 			l.deliverCall(pending.call, message)
 			return
 		}
-		if err := l.side.serveNotification(pending.serveContext(l.life.ctx), message); err != nil {
+		ctx := l.life.ctx
+		if ctx.Err() != nil {
+			// A notification already read still belongs to the application during shutdown.
+			ctx = context.WithoutCancel(ctx)
+		}
+		if err := l.side.serveNotification(ctx, message); err != nil {
 			l.logger.Warn("a notification was refused",
 				slog.String("method", message.Method), slog.Any("error", err))
 		}
@@ -310,8 +315,6 @@ func (l *link) close() error {
 	<-l.life.released
 	return l.life.releaseErr
 }
-
-func (l *link) wait() error { return l.life.wait() }
 
 // over is closed once delivery has finished.
 func (l *link) over() <-chan struct{} { return l.life.delivered }
