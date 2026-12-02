@@ -410,8 +410,8 @@ func serveElicitation(
 // IDs", and only the connection holds the set to tell them apart.
 func serveCompletion(
 	complete func(context.Context, *ClientConn, *CompleteElicitationNotification),
-) func(*ClientConn, context.Context, *CompleteElicitationNotification) {
-	return func(c *ClientConn, ctx context.Context, notification *CompleteElicitationNotification) {
+) func(context.Context, *ClientConn, *CompleteElicitationNotification) {
+	return func(ctx context.Context, c *ClientConn, notification *CompleteElicitationNotification) {
 		if c.elicitations.receiveCompletion(notification.ElicitationID) && complete != nil {
 			complete(ctx, c, notification)
 		}

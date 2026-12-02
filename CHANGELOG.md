@@ -4,6 +4,11 @@ This file records caller-visible changes, newest first. The module is pre-1.0, s
 a minor release may change its public API. Each released entry will include
 migration instructions.
 
+## Unreleased
+
+- A client keeps the session update handler it was constructed with when its
+  caller reuses the configuration for another client.
+
 ## v0.4.0 — 2026-11-24
 
 ### Protocol

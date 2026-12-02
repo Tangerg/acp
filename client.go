@@ -145,9 +145,7 @@ func NewClient(config *ClientConfig) (*Client, error) {
 // handlers. A handler that is not set leaves its method unbound.
 func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 	methods := map[string]*methodBinding[*ClientConn]{
-		methodSessionUpdate: notified(func(conn *ClientConn, ctx context.Context, notification *SessionNotification) {
-			c.SessionUpdate(ctx, conn, notification)
-		}),
+		methodSessionUpdate: notified(c.SessionUpdate),
 		methodSessionRequestPermission: answering(servePermission(c.RequestPermission)).
 			registeredBy((*ClientConn).registerPermission),
 		methodFsReadTextFile:  handled(c.ReadTextFile),

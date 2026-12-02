@@ -452,8 +452,8 @@ func servePrompt(
 // so the agent's own calls return their answers rather than the cancellation.
 func serveCancel(
 	handler func(context.Context, *AgentSession, *CancelNotification),
-) func(*AgentConn, context.Context, *CancelNotification) {
-	return func(c *AgentConn, ctx context.Context, notification *CancelNotification) {
+) func(context.Context, *AgentConn, *CancelNotification) {
+	return func(ctx context.Context, c *AgentConn, notification *CancelNotification) {
 		c.cancelTurn(notification.SessionID)
 		if handler != nil {
 			handler(ctx, c.session(notification.SessionID), notification)

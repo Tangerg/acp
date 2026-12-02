@@ -84,7 +84,36 @@ func TestAnAgentDoesNotShareItsConfigurationWithItsCaller(t *testing.T) {
 	}
 }
 
-// The snapshot Peer returns is one the caller may do anything to.
+func TestClientBindsItsUpdateHandlerAtConstruction(t *testing.T) {
+	received := make(chan string, 1)
+	config := &acp.ClientConfig{
+		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) { received <- "original" },
+		RequestPermission: denyingPermission,
+	}
+	client, err := acp.NewClient(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.SessionUpdate = func(context.Context, *acp.ClientConn, *acp.SessionNotification) { received <- "replacement" }
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
+		err := session.Update(ctx, &acp.SessionUpdateParams{Update: &acp.AvailableCommandsUpdate{}})
+		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, err
+	})
+	session := connectAndOpen(t, client, agent)
+	if _, err := session.Prompt(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-received:
+		if got != "original" {
+			t.Fatalf("session update reached the %s handler", got)
+		}
+	default:
+		t.Fatal("the update was not delivered before the prompt response")
+	}
+}
+
+// The snapshot Negotiated returns is one the caller may do anything to.
 func TestPeerHandsOutASnapshotNobodyElseHolds(t *testing.T) {
 	agent, err := acp.NewAgent(&acp.AgentConfig{
 		Info: &acp.Implementation{

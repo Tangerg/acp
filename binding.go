@@ -61,11 +61,11 @@ func handled[Conn, Request, Response any](
 }
 
 // notified binds a notification, which is always served once bound.
-func notified[Conn, Notification any](handle func(Conn, context.Context, *Notification)) *methodBinding[Conn] {
+func notified[Conn, Notification any](handle func(context.Context, Conn, *Notification)) *methodBinding[Conn] {
 	return &methodBinding[Conn]{
 		decode: decoderFor[Notification],
 		notify: func(conn Conn, ctx context.Context, params any) {
-			handle(conn, ctx, decodedAs[Notification]("notification", params))
+			handle(ctx, conn, decodedAs[Notification]("notification", params))
 		},
 	}
 }
