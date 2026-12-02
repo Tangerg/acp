@@ -68,7 +68,7 @@ func TestEverythingButTheEnvelopesCanBePlanned(t *testing.T) {
 
 func newPlannerFor(t *testing.T, doc *Document) *planner {
 	t.Helper()
-	planner := newPlanner(doc)
+	planner := newPlanner(doc, Manifest{})
 	if err := planner.allocate(); err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
@@ -79,7 +79,7 @@ func newPlannerFor(t *testing.T, doc *Document) *planner {
 // definitions: every definition that reaches one of these is stopped by a
 // definition-level refusal first, so the table above cannot reach them.
 func TestThePlannerRefusesPropertyShapesItDoesNotImplement(t *testing.T) {
-	planner := newPlanner(loadSchema(t))
+	planner := newPlanner(loadSchema(t), Manifest{})
 	if err := planner.allocate(); err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestThePlannerRefusesPropertyShapesItDoesNotImplement(t *testing.T) {
 }
 
 func TestNativeIntegerBoundsRemainExact(t *testing.T) {
-	planner := newPlanner(loadSchema(t))
+	planner := newPlanner(loadSchema(t), Manifest{})
 	for _, definition := range []string{
 		`{"type":"integer","format":"int64","minimum":-9223372036854775808,"maximum":9223372036854775807}`,
 		`{"type":"integer","format":"uint64","minimum":0,"maximum":18446744073709551615}`,
@@ -184,7 +184,7 @@ func TestNativeIntegerBoundsRemainExact(t *testing.T) {
 // Allocate names across the whole schema so a new root can enter the generated
 // closure without renaming an existing type.
 func TestEveryNameInTheSchemaCanBeAllocated(t *testing.T) {
-	if err := newPlanner(loadSchema(t)).allocate(); err != nil {
+	if err := newPlanner(loadSchema(t), Manifest{}).allocate(); err != nil {
 		t.Fatalf("allocating names over the whole schema failed: %v", err)
 	}
 }
@@ -357,7 +357,7 @@ func TestAUnionMustReachItsGeneratedCodec(t *testing.T) {
 // the generator did not see, so this package accepted messages the published
 // schema rejects.
 func TestACatchAllArmsAlternativesAreReadOrRefused(t *testing.T) {
-	planner := newPlanner(loadSchema(t))
+	planner := newPlanner(loadSchema(t), Manifest{})
 	if err := planner.allocate(); err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
@@ -432,7 +432,7 @@ func TestACatchAllArmsAlternativesAreReadOrRefused(t *testing.T) {
 // A known keyword is still meaningless where no planning step consumes it, and
 // accepting it would produce a type that silently does not enforce it.
 func TestKeywordsAreRefusedWhereTheyAreNotConsumed(t *testing.T) {
-	planner := newPlanner(loadSchema(t))
+	planner := newPlanner(loadSchema(t), Manifest{})
 	if err := planner.allocate(); err != nil {
 		t.Fatalf("allocate: %v", err)
 	}
@@ -470,7 +470,7 @@ func planSchema(t *testing.T, schema string, manifest Manifest) (*Plan, error) {
 	if err != nil {
 		t.Fatalf("the case's own schema does not load: %v", err)
 	}
-	return newPlanner(doc).Plan(&manifest, nil, "test")
+	return newPlanner(doc, manifest).Plan(nil, "test")
 }
 
 // The scope a generated header reports is what was planned, including a
@@ -520,6 +520,23 @@ func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
 	}
 	if want := []string{"Answer", "Failure", "Question", "Update"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("generated names = %v, want %v", names, want)
+	}
+}
+
+func TestGeneratorReportsInvalidMetadata(t *testing.T) {
+	for _, test := range []struct{ name, file, data, detail string }{
+		{"trailing delimiter", metaPath, `{"version":1,"agentMethods":{"ask":"ask"},"clientMethods":{"update":"update"}}]`, "trailing"},
+		{"stale binding", manifestPath, `{"bindings":{"Gone":{"go":"jsonrpc.ID","shape":"jsonrpc-id","why":"identifier"}}}`, "Gone"},
+		{"null binding", manifestPath, `{"bindings":{"Empty":null}}`, "binding Empty"},
+		{"null projection", manifestPath, `{"projections":{"Empty":null}}`, "projection Empty"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			files := methodDirectoryFiles()
+			files[test.file].Data = []byte(test.data)
+			if _, err := generate(files); err == nil || !strings.Contains(err.Error(), test.detail) {
+				t.Fatalf("generate = %v, want an error naming %q", err, test.detail)
+			}
+		})
 	}
 }
 

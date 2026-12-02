@@ -12,7 +12,7 @@ import (
 // Both are generated, because the projection is the wire type minus the
 // identifiers the handle owns: every other property survives, and a schema bump
 // that adds one reaches the params type and the conversion in the same commit.
-func (p *planner) planProjection(name string, spec *ProjectionSpec) error {
+func (p *planner) planProjection(name string, spec ProjectionSpec) error {
 	source, err := p.plan(spec.From)
 	if err != nil {
 		return err

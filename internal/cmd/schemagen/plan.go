@@ -266,11 +266,9 @@ type ValueType struct {
 }
 
 type planner struct {
-	doc   *Document
-	names *names
-
-	internal map[string]bool
-	bindings map[string]*Binding
+	doc      *Document
+	manifest Manifest
+	names    *names
 
 	goNames map[string]string // schema definition name -> Go type name
 	idents  map[string]string // schema definition name -> exported spelling
@@ -296,12 +294,11 @@ type allocatedArm struct {
 	ident  string
 }
 
-func newPlanner(doc *Document) *planner {
+func newPlanner(doc *Document, manifest Manifest) *planner {
 	return &planner{
 		doc:         doc,
+		manifest:    manifest,
 		names:       newNames(),
-		internal:    make(map[string]bool),
-		bindings:    make(map[string]*Binding),
 		goNames:     make(map[string]string),
 		idents:      make(map[string]string),
 		shapes:      make(map[string]defShape),
@@ -314,21 +311,22 @@ func newPlanner(doc *Document) *planner {
 }
 
 // Plan resolves method payloads and Go-specific roots into the types to emit.
-func (p *planner) Plan(manifest *Manifest, methods []*Method, schemaTag string) (*Plan, error) {
-	for name := range manifest.Internal {
-		p.internal[name] = true
+func (p *planner) Plan(methods []*Method, schemaTag string) (*Plan, error) {
+	for _, name := range sortedKeys(p.manifest.Bindings) {
+		if err := p.checkBinding(name, p.manifest.Bindings[name]); err != nil {
+			return nil, err
+		}
 	}
-	maps.Copy(p.bindings, manifest.Bindings)
 	if err := p.allocate(); err != nil {
 		return nil, err
 	}
-	for _, name := range manifest.roots(methods) {
+	for _, name := range p.manifest.roots(methods) {
 		if _, err := p.plan(name); err != nil {
 			return nil, fmt.Errorf("%s%s: %w", definitionPointer, name, err)
 		}
 	}
-	for _, name := range sortedKeys(manifest.Projections) {
-		if err := p.planProjection(name, manifest.Projections[name]); err != nil {
+	for _, name := range sortedKeys(p.manifest.Projections) {
+		if err := p.planProjection(name, p.manifest.Projections[name]); err != nil {
 			return nil, fmt.Errorf("projection %s: %w", name, err)
 		}
 	}
@@ -355,8 +353,8 @@ func (p *planner) plan(name string) (*Def, error) {
 	if !defined {
 		return nil, fmt.Errorf("%q is not a definition the schema has", name)
 	}
-	if p.bindings[name] != nil {
-		return nil, fmt.Errorf("%s is bound to %s, so it is not generated", name, p.bindings[name].GoType)
+	if binding, ok := p.manifest.Bindings[name]; ok {
+		return nil, fmt.Errorf("%s is bound to %s, so it is not generated", name, binding.GoType)
 	}
 	if p.planning[name] {
 		return nil, fmt.Errorf("%s refers to itself, and recursive definitions are not implemented", name)

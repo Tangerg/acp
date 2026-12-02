@@ -219,10 +219,7 @@ func (p *planner) valueType(schema *Schema) (*ValueType, error) {
 }
 
 func (p *planner) refValueType(ref string) (*ValueType, error) {
-	if binding := p.bindings[ref]; binding != nil {
-		if err := p.checkBinding(ref, binding); err != nil {
-			return nil, err
-		}
+	if binding, ok := p.manifest.Bindings[ref]; ok {
 		return &ValueType{Kind: vBound, Go: binding.GoType}, nil
 	}
 	if _, ok := p.doc.Defs[ref]; !ok {
@@ -242,7 +239,7 @@ func (p *planner) refValueType(ref string) (*ValueType, error) {
 // checkBinding holds a bound definition to the shape its Go type owns, so a
 // schema release that changes the grammar stops generation instead of being
 // decoded by a type written for the old one.
-func (p *planner) checkBinding(name string, binding *Binding) error {
+func (p *planner) checkBinding(name string, binding Binding) error {
 	schema := p.doc.Defs[name]
 	if schema == nil {
 		return fmt.Errorf("binding %s names a definition the schema does not have", name)

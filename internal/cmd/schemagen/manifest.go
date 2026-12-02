@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 )
@@ -18,10 +19,10 @@ type Manifest struct {
 	Internal map[string]string
 	// Bindings name definitions whose grammar a hand-written Go type already owns,
 	// so the generator emits no second representation of it.
-	Bindings map[string]*Binding
+	Bindings map[string]Binding
 	// Projections are the handle-facing params types: a wire request minus the
 	// identifiers a handle owns.
-	Projections map[string]*ProjectionSpec
+	Projections map[string]ProjectionSpec
 }
 
 // A Binding maps a schema definition onto a Go type outside the generated file.
@@ -67,11 +68,11 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	bindings, err := decodeBucket[*Binding]("bindings", raw.Bindings)
+	bindings, err := decodeBucket[Binding]("bindings", raw.Bindings)
 	if err != nil {
 		return err
 	}
-	projections, err := decodeBucket[*ProjectionSpec]("projections", raw.Projections)
+	projections, err := decodeBucket[ProjectionSpec]("projections", raw.Projections)
 	if err != nil {
 		return err
 	}
@@ -89,9 +90,6 @@ func (m *Manifest) validate() error {
 		binding := m.Bindings[name]
 		if binding.GoType == "" || binding.Why == "" {
 			return fmt.Errorf("binding %s needs both a Go type and a reason", name)
-		}
-		if binding.Shape != shapeJSONRPCID {
-			return fmt.Errorf("binding %s declares the unimplemented shape %q", name, binding.Shape)
 		}
 	}
 	for _, name := range sortedKeys(m.Projections) {
@@ -129,7 +127,7 @@ func strictDecode(data []byte, target any) error {
 	if err := decoder.Decode(target); err != nil {
 		return err
 	}
-	if decoder.More() {
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("trailing data after the JSON value")
 	}
 	return nil

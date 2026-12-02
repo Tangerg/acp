@@ -8,14 +8,11 @@ import (
 // closure preserves names that have already been published.
 func (p *planner) allocate() error {
 	for _, name := range sortedKeys(p.doc.Defs) {
-		if p.bindings[name] != nil {
+		if _, bound := p.manifest.Bindings[name]; bound {
 			continue
 		}
 		ident := goName(name)
-		goTypeName := ident
-		if p.internal[name] {
-			goTypeName = unexport(ident)
-		}
+		goTypeName := p.visible(name, ident)
 		if err := p.names.claim(goTypeName, definitionPointer+name); err != nil {
 			return err
 		}
@@ -34,7 +31,7 @@ func (p *planner) allocate() error {
 	}
 
 	for _, name := range sortedKeys(p.doc.Defs) {
-		if p.bindings[name] != nil {
+		if _, bound := p.manifest.Bindings[name]; bound {
 			continue
 		}
 		if err := p.allocateArmsOf(name); err != nil {
@@ -79,7 +76,7 @@ func (p *planner) allocateArmsOf(name string) error {
 
 // visible spells ident as the definition's visibility requires.
 func (p *planner) visible(definition, ident string) string {
-	if p.internal[definition] {
+	if _, internal := p.manifest.Internal[definition]; internal {
 		return unexport(ident)
 	}
 	return ident

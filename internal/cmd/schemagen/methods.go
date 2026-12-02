@@ -119,8 +119,8 @@ func planMethods(doc *Document, table *MethodTable) ([]*Method, error) {
 	methods := make([]*Method, 0, len(byName))
 	for _, name := range sortedKeys(byName) {
 		method := byName[name]
-		if err := finishMethod(doc, method, routes); err != nil {
-			return nil, err
+		if shapeErr := finishMethod(doc, method, routes); shapeErr != nil {
+			return nil, shapeErr
 		}
 		methods = append(methods, method)
 	}
