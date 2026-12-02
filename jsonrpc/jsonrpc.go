@@ -128,6 +128,29 @@ func (*Response) isMessage() {}
 // IsCall reports whether the request expects a response.
 func (r *Request) IsCall() bool { return r.ID.IsValid() }
 
+// DecodePayload checks the response envelope and decodes its result or error
+// object into dst. Callers select the destination type by inspecting Error.
+// A nil destination checks the payload without retaining it.
+func (r *Response) DecodePayload(dst any) error {
+	if err := r.validate(); err != nil {
+		return err
+	}
+	payload := r.Result
+	if r.Error != nil {
+		payload = r.Error
+	}
+	if !utf8.Valid(payload) {
+		return errors.New("response payload contains invalid UTF-8")
+	}
+	if dst != nil {
+		return json.Unmarshal(payload, dst)
+	}
+	if !json.Valid(payload) {
+		return errors.New("response payload is invalid JSON")
+	}
+	return nil
+}
+
 func (r *Response) validate() error {
 	switch {
 	case r == nil:
@@ -137,9 +160,9 @@ func (r *Response) validate() error {
 	case r.Result != nil && len(r.Result) == 0:
 		return errors.New("response result is empty JSON")
 	case r.Error != nil && len(r.Result) > 0:
-		return errors.New("response has both result and error")
+		return errors.New("response has both a result and an error")
 	case r.Error == nil && len(r.Result) == 0:
-		return errors.New("response has neither result nor error")
+		return errors.New("response has neither a result nor an error")
 	case r.Error != nil && firstByte(r.Error) != '{':
 		return errors.New("response error is not an object")
 	default:

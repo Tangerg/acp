@@ -12,6 +12,9 @@ migration instructions.
   after `Write` returns. The reader owns the delivered message.
 - A command with a preconfigured standard input or output is rejected before
   the transport takes any pipes or changes its shutdown settings.
+- Direct-message transports validate response payloads even when an extension
+  caller discards the result. Transport authors can use
+  `jsonrpc.Response.DecodePayload` for the same checks.
 - A client keeps the session update handler it was constructed with when its
   caller reuses the configuration for another client.
 - A client that installs both elicitation handlers and advertises one mode

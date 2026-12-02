@@ -234,6 +234,11 @@ parse-error or invalid-request, or fails the one call a malformed response
 names, and keeps reading. Ending the connection over one bad line would hand any
 peer a way to take down every session on it.
 
+Typed transports can deliver a raw response directly. `Response.DecodePayload`
+applies the same envelope rules and checks the payload even when the caller
+discards the result. The ACP connection supplies the generated error type when
+the peer returns an error object.
+
 A process's standard streams are not the connection's to close, and closing an
 inherited blocking descriptor would not interrupt a read anyway. `StdioTransport`
 therefore runs each blocking read and write on a goroutine that `Close` abandons,

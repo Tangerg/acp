@@ -142,7 +142,7 @@ func TestAbandonedTerminalCleanupWaitsForLocallyOccupiedCallCapacity(t *testing.
 		// cleanup task starting. A no-write quota refusal must remain retryable.
 		creation := &terminalCreation{session: conn.session("session")}
 		creation.abandon()
-		if err := creation.accept(&jsonrpc.Response{Result: json.RawMessage(`{"terminalId":"late"}`)}); err != nil {
+		if err := creation.accept(&jsonrpc.Response{ID: jsonrpc.StringID("create"), Result: json.RawMessage(`{"terminalId":"late"}`)}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

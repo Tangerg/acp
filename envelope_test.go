@@ -150,6 +150,12 @@ func TestAMalformedResponseEnvelopeIsRefused(t *testing.T) {
 			},
 			says: "both a result and an error",
 		},
+		"empty result member alongside error": {
+			answer: func(id jsonrpc.ID) *jsonrpc.Response {
+				return &jsonrpc.Response{ID: id, Result: json.RawMessage{}, Error: []byte(`{"code":-32000,"message":"no"}`)}
+			},
+			says: "empty JSON",
+		},
 	}
 
 	for name, test := range tests {
@@ -179,6 +185,36 @@ func TestAMalformedResponseEnvelopeIsRefused(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), test.says) {
 				t.Errorf("Authenticate reported %v, which does not say %q", err, test.says)
+			}
+		})
+	}
+}
+
+func TestDiscardingAnExtensionResultStillChecksThePayload(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		response jsonrpc.Response
+		valid    bool
+	}{
+		{"null result", jsonrpc.Response{Result: []byte("null")}, true},
+		{"unfinished result", jsonrpc.Response{Result: []byte("{")}, false},
+		{"invalid UTF-8 result", jsonrpc.Response{Result: []byte{'"', 0xff, '"'}}, false},
+		{"invalid UTF-8 error", jsonrpc.Response{Error: []byte("{\"code\":-32000,\"message\":\"\xff\"}")}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			conn, stream, ctx := rawAgentFor(t, testClient(t))
+			done := make(chan error, 1)
+			go func() { done <- conn.Call(ctx, "_discard", nil, nil) }()
+			test.response.ID = readRaw(ctx, t, stream).(*jsonrpc.Request).ID
+			if err := stream.Write(ctx, &test.response); err != nil {
+				t.Fatal(err)
+			}
+			err := <-done
+			if (err == nil) != test.valid {
+				t.Fatalf("Call = %v, valid payload = %t", err, test.valid)
+			}
+			if _, remote := errors.AsType[*acp.Error](err); remote {
+				t.Fatalf("malformed payload became a remote ACP error: %v", err)
 			}
 		})
 	}

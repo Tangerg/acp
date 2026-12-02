@@ -44,7 +44,7 @@ func TestTerminalCreationHasOneReleaseOwnerAcrossDeliveryAndAbandonment(t *testi
 			for range 16 {
 				creation := &terminalCreation{session: session}
 				accept := func() {
-					if err := creation.accept(&jsonrpc.Response{Result: json.RawMessage(`{"terminalId":"terminal"}`)}); err != nil {
+					if err := creation.accept(&jsonrpc.Response{ID: jsonrpc.StringID("create"), Result: json.RawMessage(`{"terminalId":"terminal"}`)}); err != nil {
 						t.Error(err)
 					}
 				}
@@ -72,7 +72,7 @@ func TestTerminalCreationHasOneReleaseOwnerAcrossDeliveryAndAbandonment(t *testi
 			}
 		}
 		creation := &terminalCreation{session: session}
-		if err := creation.accept(&jsonrpc.Response{Result: json.RawMessage(`{"terminalId":"taken"}`)}); err != nil {
+		if err := creation.accept(&jsonrpc.Response{ID: jsonrpc.StringID("create"), Result: json.RawMessage(`{"terminalId":"taken"}`)}); err != nil {
 			t.Fatal(err)
 		}
 		handle, response := creation.take()

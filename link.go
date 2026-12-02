@@ -565,24 +565,14 @@ func (l *link) wireError(method string, err error) *Error {
 	return &Error{Code: ErrorCodeInternalError, Message: ErrorCodeInternalError.String()}
 }
 
-// decodeResponse validates the envelope before the payload so that a
-// contradictory or empty response cannot pass as a zero-valued result.
+// decodeResponse maps a peer's error object to its ACP type.
 func decodeResponse(response *jsonrpc.Response, result any) error {
-	if response.Error != nil && len(response.Result) > 0 {
-		return errors.New("acp: the peer answered with both a result and an error")
-	}
 	if response.Error != nil {
 		failure := new(Error)
-		if err := json.Unmarshal(response.Error, failure); err != nil {
+		if err := response.DecodePayload(failure); err != nil {
 			return fmt.Errorf("acp: the peer answered with a malformed error: %w", err)
 		}
 		return failure
 	}
-	if len(response.Result) == 0 {
-		return errors.New("acp: the peer answered with neither a result nor an error")
-	}
-	if result == nil {
-		return nil
-	}
-	return json.Unmarshal(response.Result, result)
+	return response.DecodePayload(result)
 }
