@@ -187,9 +187,6 @@ type agentTurn struct {
 	// cancelled makes session/cancel a semantic outcome; the request context
 	// alone cannot tell it from connection shutdown.
 	cancelled bool
-	// committed means the result is decided. A cancellation after it is too
-	// late to change it, even while the response is still being written.
-	committed bool
 }
 
 // agentTurns owns the request session/cancel targets, so connection code never
@@ -205,19 +202,11 @@ func (t *agentTurns) claim(session SessionID, request *inboundRequest) bool {
 	if t.sessions == nil {
 		t.sessions = make(map[SessionID]agentTurn)
 	}
-	if turn, running := t.sessions[session]; running && !turn.committed {
+	if _, running := t.sessions[session]; running {
 		return false
 	}
 	t.sessions[session] = agentTurn{request: request}
 	return true
-}
-
-func (t *agentTurns) release(session SessionID, request *inboundRequest) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if turn, running := t.sessions[session]; running && turn.request == request {
-		delete(t.sessions, session)
-	}
 }
 
 // cancel marks the session's uncommitted turn cancelled and returns its request.
@@ -225,7 +214,7 @@ func (t *agentTurns) cancel(session SessionID) (*inboundRequest, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	turn, running := t.sessions[session]
-	if !running || turn.committed {
+	if !running {
 		return nil, false
 	}
 	turn.cancelled = true
@@ -233,9 +222,8 @@ func (t *agentTurns) cancel(session SessionID) (*inboundRequest, bool) {
 	return turn.request, true
 }
 
-// commit decides result against cancellation inside the aggregate, so that a
-// normal result and a cancellation cannot both appear to win. It reports whether
-// the turn was cancelled first.
+// commit frees the session as it decides the result against cancellation. A
+// peer may send its next prompt before the first response write returns.
 func (t *agentTurns) commit(session SessionID, request *inboundRequest) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -243,7 +231,6 @@ func (t *agentTurns) commit(session SessionID, request *inboundRequest) bool {
 	if !running || turn.request != request {
 		return false
 	}
-	turn.committed = true
-	t.sessions[session] = turn
+	delete(t.sessions, session)
 	return turn.cancelled
 }

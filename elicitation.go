@@ -347,7 +347,7 @@ func (c *ClientConn) registerElicitation(call *inboundRequest) registration {
 	}
 	url, isURL := request.Value.(*ElicitationURLMode)
 	if !isURL {
-		return dispatched(callHooks{})
+		return registration{}
 	}
 	reservation, err := c.elicitations.reserve(url.ElicitationID)
 	if errors.Is(err, errElicitationIDInUse) {
@@ -356,13 +356,13 @@ func (c *ClientConn) registerElicitation(call *inboundRequest) registration {
 	if err != nil {
 		return answered(nil, err)
 	}
-	return dispatched(callHooks{finished: func(written any) {
+	return registration{finished: func(written any) {
 		if response, ok := written.(*CreateElicitationResponse); ok && response.accepted() {
 			reservation.accept()
 			return
 		}
 		reservation.reject()
-	}})
+	}}
 }
 
 // serveElicitation routes an elicitation to the handler for its mode. A form is

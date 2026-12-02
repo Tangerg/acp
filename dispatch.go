@@ -102,7 +102,7 @@ func (d *dispatch[Conn]) register(call *inboundRequest, request *jsonrpc.Request
 	if binding != nil && binding.register != nil {
 		return binding.register(d.conn, call)
 	}
-	return dispatched(callHooks{})
+	return registration{}
 }
 
 // serve runs a dispatched call and holds its response to the agreement, which

@@ -510,6 +510,11 @@ A session is safe for concurrent use. That is a different question from whether
 two prompts may overlap, and the answer to the first is yes while the answer to
 the second is no.
 
+The agent indexes only undecided prompts. When the handler returns, committing
+its result reads the cancellation decision and removes the turn under the same
+lock. Writing the response can then overlap the next turn. The writer holds no
+right to change that successor.
+
 Each active turn has its own record. Delayed completion and permission cleanup
 retain that record rather than looking up a possibly newer turn by session ID.
 Completed turns leave the connection's index after their cancellation writes

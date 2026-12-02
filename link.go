@@ -29,31 +29,17 @@ type side interface {
 	serveNotification(ctx context.Context, request *jsonrpc.Request) error
 }
 
-// A registration is what a side decides about one call in wire order: either an
-// answer it already knows, or dispatch with lifecycle hooks. Build one with
-// [answered] or [dispatched].
+// A registration carries a known answer or lets the handler decide. Its zero
+// value dispatches the call.
 type registration struct {
 	automatic *automaticAnswer
-	hooks     callHooks
+	// finished runs after settlement with the result written, or nil on failure.
+	finished func(written any)
 }
 
 type automaticAnswer struct {
 	result any
 	err    error
-}
-
-// callHooks are the moments of a dispatched call that state outside the handler
-// depends on. Every hook is optional.
-type callHooks struct {
-	// admit lets a call wait, off the delivery loop, for an earlier one to
-	// settle; an error is the call's answer.
-	admit func(context.Context) error
-	// chosen runs once the answer is decided and before it is written, so a
-	// result the peer observes during the write never finds stale state.
-	chosen func(result any, err error)
-	// finished runs once the answer has settled, with the result that reached
-	// the wire, or nil when an error was written or nothing could be.
-	finished func(written any)
 }
 
 func answered(result any, err error) registration {
@@ -62,11 +48,7 @@ func answered(result any, err error) registration {
 
 // answeredThen is an automatic answer whose settlement still matters.
 func answeredThen(result any, finished func(written any)) registration {
-	return registration{automatic: &automaticAnswer{result: result}, hooks: callHooks{finished: finished}}
-}
-
-func dispatched(hooks callHooks) registration {
-	return registration{hooks: hooks}
+	return registration{automatic: &automaticAnswer{result: result}, finished: finished}
 }
 
 // A link is one peer's end of a JSON-RPC connection. Its four collaborators each
@@ -274,15 +256,12 @@ func (l *link) deliverCall(call *inboundRequest, request *jsonrpc.Request) {
 	l.life.start(func() {
 		defer call.finish()
 		result, err := l.answer(call, entry)
-		if entry.hooks.chosen != nil {
-			entry.hooks.chosen(result, err)
-		}
 		// The answer is written under the connection's context: the request's
 		// may have just been cancelled, and a cancelled call still owes an answer.
 		written := l.respond(call, result, err)
-		if entry.hooks.finished != nil {
+		if entry.finished != nil {
 			<-call.settled
-			entry.hooks.finished(written)
+			entry.finished(written)
 		}
 	})
 }
@@ -293,11 +272,6 @@ func (l *link) deliverCall(call *inboundRequest, request *jsonrpc.Request) {
 func (l *link) answer(call *inboundRequest, entry registration) (any, error) {
 	if entry.automatic != nil {
 		return entry.automatic.result, entry.automatic.err
-	}
-	if entry.hooks.admit != nil {
-		if err := entry.hooks.admit(call.ctx); err != nil {
-			return nil, err
-		}
 	}
 	if !call.answerable() {
 		return nil, errAlreadyAnswered

@@ -391,9 +391,9 @@ func (c *ClientConn) registerPermission(call *inboundRequest) registration {
 	case permissionCancelled:
 		return answered(cancelledPermission(), nil)
 	case permissionOwned:
-		return dispatched(callHooks{finished: func(any) { turn.forgetPermission(call) }})
+		return registration{finished: func(any) { turn.forgetPermission(call) }}
 	default:
-		return dispatched(callHooks{})
+		return registration{}
 	}
 }
 

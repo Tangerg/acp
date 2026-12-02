@@ -183,7 +183,7 @@ func opensSession(
 		if named, ok := call.params.(sessionScoped); ok {
 			session = named.sessionID()
 		}
-		return dispatched(callHooks{finished: func(written any) {
+		return registration{finished: func(written any) {
 			if written == nil {
 				return
 			}
@@ -191,7 +191,7 @@ func opensSession(
 				session = created.SessionID
 			}
 			c.life.start(func() { opened(c.life.ctx, c.session(session)) })
-		}})
+		}}
 	}
 }
 
@@ -418,10 +418,7 @@ func (c *AgentConn) registerPrompt(call *inboundRequest) registration {
 		return answered(nil, newError(ErrorCodeInvalidRequest,
 			"session %s already has a prompt in flight, and session/cancel names no turn", session))
 	}
-	return dispatched(callHooks{
-		chosen:   func(any, error) { c.turns.commit(session, call) },
-		finished: func(any) { c.turns.release(session, call) },
-	})
+	return registration{}
 }
 
 // servePrompt answers a cancelled turn with the cancelled stop reason whatever

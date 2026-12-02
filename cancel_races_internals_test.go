@@ -253,13 +253,13 @@ func TestASecondPromptForOneSessionIsRefused(t *testing.T) {
 	}
 	// The refused prompt does not end the turn it was refused for. If it did, the
 	// second prompt failing would free the session out from under the first.
-	conn.turns.release(session, second)
+	conn.turns.commit(session, second)
 	if conn.turns.claim(session, second) {
 		t.Fatal("a refused prompt released the turn the first prompt is holding")
 	}
 
 	// And the session is free again once the first turn ends.
-	conn.turns.release(session, first)
+	conn.turns.commit(session, first)
 	if !conn.turns.claim(session, second) {
 		t.Fatal("the session stayed claimed after its turn ended")
 	}
@@ -270,25 +270,25 @@ func TestASecondPromptForOneSessionIsRefused(t *testing.T) {
 // the old response's later settlement must not release the new turn.
 func TestAPromptReopensOnlyAfterResultCommit(t *testing.T) {
 	conn := newTestAgentConn(t)
-	const session SessionID = testSessionID
-	first := &inboundRequest{id: jsonrpc.Int64ID(1)}
+	stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
+	conn.transport = stream
+	request := rawCall(1, methodSessionPrompt, promptParams)
+	first, err := conn.requests.accept(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.deliverCall(first, request)
+	response := (<-stream.observed).(*jsonrpc.Response)
 	second := &inboundRequest{id: jsonrpc.Int64ID(2)}
+	entry := conn.side.register(second, rawRequest(second.id, methodSessionPrompt, promptParams))
+	close(stream.resume)
+	conn.life.work.Wait()
 
-	entry := conn.side.register(first, rawRequest(first.id, methodSessionPrompt, promptParams))
-	if entry.automatic != nil || entry.hooks.chosen == nil || entry.hooks.finished == nil {
-		t.Fatal("the first prompt did not retain its commit and settlement obligations")
+	if response.Error != nil || entry.automatic != nil {
+		t.Fatalf("the first prompt returned %s and the next prompt received %+v", response.Error, entry.automatic)
 	}
-	if conn.turns.claim(session, second) {
-		t.Fatal("a second turn started before the first result committed")
-	}
-
-	entry.hooks.chosen(nil, nil)
-	if !conn.turns.claim(session, second) {
-		t.Fatal("the first result committed but the session remained occupied")
-	}
-	entry.hooks.finished(nil)
-	if conn.turns.claim(session, first) {
-		t.Fatal("settling the old response released the newer turn")
+	if conn.turns.claim(testSessionID, first) {
+		t.Fatal("finishing the first write released the newer turn")
 	}
 }
 
@@ -307,8 +307,6 @@ func TestAgentTurnCompletionAndCancellationHaveOneWinner(t *testing.T) {
 	if _, cancellable := turns.cancel(session); cancellable {
 		t.Fatal("cancellation changed a result that had already committed")
 	}
-	turns.release(session, first)
-
 	if !turns.claim(session, second) {
 		t.Fatal("the second turn was not claimed")
 	}
