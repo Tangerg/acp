@@ -209,7 +209,7 @@ func (p *planner) valueType(schema *Schema) (*ValueType, error) {
 	case jsonObject:
 		return p.objectValueType(schema)
 	case "":
-		if schema.isUnconstrained() {
+		if schema.hasOnlyConstraints() {
 			return &ValueType{Kind: vAny, Go: "json.RawMessage"}, nil
 		}
 		return nil, fmt.Errorf("unimplemented property shape: keywords %v", schema.Keywords)
@@ -244,27 +244,38 @@ func (p *planner) checkBinding(name string, binding Binding) error {
 	if schema == nil {
 		return fmt.Errorf("binding %s names a definition the schema does not have", name)
 	}
-	switch binding.Shape {
-	case shapeJSONRPCID:
-		var hasNull, hasInt64, hasString bool
-		for _, arm := range schema.Arms() {
-			switch {
-			case arm.Type.Base() == "" && arm.Type.Has(jsonNull):
-				hasNull = true
-			case arm.Type.Base() == jsonInteger && arm.Format == "int64":
-				hasInt64 = true
-			case arm.Type.Base() == jsonString && arm.Format == "":
-				hasString = true
-			default:
-				return fmt.Errorf("binding %s: an arm with keywords %v is not part of a JSON-RPC id", name, arm.Keywords)
-			}
-		}
-		if !hasNull || !hasInt64 || !hasString || len(schema.Arms()) != 3 {
-			return fmt.Errorf("binding %s is no longer null, an int64 or a string", name)
-		}
-		return nil
-	default:
+	if binding.Shape != shapeJSONRPCID {
 		return fmt.Errorf("binding %s declares the unimplemented shape %q", name, binding.Shape)
+	}
+	arms := schema.Arms()
+	plainUnion := schema.hasOnlyConstraints("anyOf") || schema.hasOnlyConstraints("oneOf")
+	if len(arms) != 3 || !plainUnion {
+		return fmt.Errorf("binding %s requires a union of null, int64 and string", name)
+	}
+	seen := make(map[string]bool)
+	for _, arm := range arms {
+		if !isJSONRPCIDArm(arm) || seen[arm.Type[0]] {
+			return fmt.Errorf("binding %s: unexpected or repeated identifier arm with type %v and keywords %v", name, arm.Type, arm.Keywords)
+		}
+		seen[arm.Type[0]] = true
+	}
+	return nil
+}
+
+func isJSONRPCIDArm(arm *Schema) bool {
+	if len(arm.Type) != 1 {
+		return false
+	}
+	switch arm.Type[0] {
+	case jsonNull:
+		return arm.hasOnlyConstraints("type")
+	case jsonString:
+		return arm.hasOnlyConstraints("type", "minLength") && (arm.MinLength == nil || *arm.MinLength == 0)
+	case jsonInteger:
+		goType, err := goNumericType(arm)
+		return err == nil && goType == goInt64 && arm.hasOnlyConstraints("type", "format", "minimum", "maximum")
+	default:
+		return false
 	}
 }
 

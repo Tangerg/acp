@@ -540,6 +540,31 @@ func TestGeneratorReportsInvalidMetadata(t *testing.T) {
 	}
 }
 
+func TestJSONRPCIDBindingPreservesTheEntireIdentifierRange(t *testing.T) {
+	const schema = `{"$defs":{"Id":{"anyOf":[{"type":"null"},{"type":"integer","format":"int64"},{"type":"string"}]}}}`
+	manifest := Manifest{Bindings: map[string]Binding{
+		"Id": {GoType: "jsonrpc.ID", Shape: shapeJSONRPCID, Why: "the envelope owns the identifier"},
+	}}
+	for _, test := range []struct {
+		name, original, replacement string
+		valid                       bool
+	}{
+		{"full integer range", `"format":"int64"`, `"format":"int64","minimum":-9223372036854775808,"maximum":9223372036854775807`, true},
+		{"strings including empty", `"type":"string"`, `"type":"string","minLength":0`, true},
+		{"only positive ids", `"format":"int64"`, `"format":"int64","minimum":1`, false},
+		{"only nonempty strings", `"type":"string"`, `"type":"string","minLength":1`, false},
+		{"null excluded on union", `"anyOf"`, `"not":{"const":null},"anyOf"`, false},
+		{"boolean also accepted", `"type":"null"`, `"type":["null","boolean","string"]`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := planSchema(t, strings.Replace(schema, test.original, test.replacement, 1), manifest)
+			if (err == nil) != test.valid || (err != nil && !strings.Contains(err.Error(), "Id")) {
+				t.Errorf("plan = %v, want compatible = %t", err, test.valid)
+			}
+		})
+	}
+}
+
 func TestMethodDirectoryRejectsContradictoryRoutes(t *testing.T) {
 	files := methodDirectoryFiles()
 	table, err := loadMethodTable(files[metaPath].Data)

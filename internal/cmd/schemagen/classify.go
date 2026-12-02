@@ -62,7 +62,7 @@ func classify(schema *Schema) (defShape, error) {
 		return shapeStringNewtype, nil
 	case schema.Type.Base() == jsonInteger || schema.Type.Base() == jsonNumber:
 		return shapeNumericNewtype, nil
-	case schema.isUnconstrained():
+	case schema.hasOnlyConstraints():
 		return shapeRaw, nil
 	default:
 		return shapeUnknown, fmt.Errorf("unimplemented definition shape: keywords %v", schema.Keywords)
@@ -189,11 +189,10 @@ func discriminant(schema *Schema, arms []*Schema) string {
 	return ""
 }
 
-// isUnconstrained reports a schema that says nothing about the value at all. Only
-// the keywords that constrain one count.
-func (s *Schema) isUnconstrained() bool {
+// hasOnlyConstraints checks the keywords that affect the accepted values.
+func (s *Schema) hasOnlyConstraints(allowed ...string) bool {
 	return !slices.ContainsFunc(s.Keywords, func(keyword string) bool {
-		return !annotationKeywords[keyword]
+		return !annotationKeywords[keyword] && !slices.Contains(allowed, keyword)
 	})
 }
 
