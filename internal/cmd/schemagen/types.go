@@ -377,37 +377,17 @@ func equalNumber(number json.Number, literal string) bool {
 // deep in an array, and one value deep in an object. A union deeper than that
 // would be encoded without its discriminant, which the peer cannot read.
 func checkUnionIsRouted(value *ValueType) error {
-	if value == nil || value.IsUnion {
+	if value.Elem == nil {
 		return nil
 	}
-	if value.Kind != vSlice && value.Kind != vMap {
-		return nil
-	}
-	elem := value.Elem
-	if elem == nil || elem.IsUnion {
-		return nil
-	}
-	if containsUnion(elem) {
-		return fmt.Errorf(
-			"a union nested inside %s has no generated codec: it would be encoded without the "+
-				"discriminant the union owns and could not be decoded at all", value.Go)
+	for nested := value.Elem.Elem; nested != nil; nested = nested.Elem {
+		if nested.IsUnion {
+			return fmt.Errorf(
+				"a union nested inside %s has no generated codec: it would be encoded without the "+
+					"discriminant the union owns and could not be decoded at all", value.Go)
+		}
 	}
 	return nil
-}
-
-// containsUnion reports whether a union is reachable through containers. It does
-// not follow a reference to a named type, whose own codec handles its unions.
-func containsUnion(value *ValueType) bool {
-	for value != nil {
-		if value.IsUnion {
-			return true
-		}
-		if value.Kind != vSlice && value.Kind != vMap {
-			return false
-		}
-		value = value.Elem
-	}
-	return false
 }
 
 // defaultLiteral renders the schema's declared default as a Go literal, so the

@@ -242,3 +242,15 @@ fixtures, editor recordings and the two request-normalization fuzz targets
 continue to check peer input. Regeneration and check mode reproduced all three
 published outputs, and callable reachability was clean in a temporary checkout
 without the sweep.
+
+### Generator release behavior
+
+The command test builds the real generator and runs it against inputs on disk.
+It checks the exported method closure, a fresh and a stale check-mode run, and
+failed schema changes that previously lost constraints, ownership or precision.
+Every rejected change must preserve the three existing output files. This
+replaces tests of private naming, line wrapping, allocation and planner shapes.
+The planner now walks the element chain once to reject nested unions for which
+the emitter has no codec. Temporarily bypassing that check made the command
+publish the bad schema and the release test fail. A standalone build of the
+generator reproduced the committed SDK and the restricted export list.
