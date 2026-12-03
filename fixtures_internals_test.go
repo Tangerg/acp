@@ -142,6 +142,7 @@ var fixtureCodecs = map[string]fixtureCodec{
 	"SessionConfigOptionCategory":     valueCodec[SessionConfigOptionCategory](),
 	"SessionID":                       valueCodec[SessionID](),
 	"SessionNotification":             valueCodec[SessionNotification](),
+	"SetSessionConfigOptionRequest":   valueCodec[SetSessionConfigOptionRequest](),
 	"SetSessionModeRequest":           valueCodec[SetSessionModeRequest](),
 	"StopReason":                      valueCodec[StopReason](),
 	"TerminalOutputResponse":          valueCodec[TerminalOutputResponse](),

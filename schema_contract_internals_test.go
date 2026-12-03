@@ -228,15 +228,6 @@ func TestMixedUnionsTryEverySchemaAlternative(t *testing.T) {
 			t.Fatalf("decoded %T, want the matching untagged stdio arm", value)
 		}
 	})
-	t.Run("configuration", func(t *testing.T) {
-		var value SetSessionConfigOptionRequest
-		if err := json.Unmarshal([]byte(`{"sessionId":"s","configId":"c","type":"boolean","value":"enabled"}`), &value); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := value.Value.(*SetSessionConfigOptionRequestValueID); !ok {
-			t.Fatalf("decoded %T, want the matching untagged value ID arm", value.Value)
-		}
-	})
 	t.Run("multi-select items", func(t *testing.T) {
 		value, err := unmarshalMultiSelectItems([]byte(`{"type":"string","anyOf":[{"const":"x","title":"X"}]}`))
 		if err != nil {

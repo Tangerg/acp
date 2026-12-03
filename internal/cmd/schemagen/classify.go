@@ -131,13 +131,6 @@ func (s *Schema) isUntagged(discriminant string) bool {
 	return declared && property.isNullOnly()
 }
 
-// isCatchAll reports the open arm: the one whose `not` clause excludes the known
-// arms' discriminant values. Its presence, not the choice of oneOf or anyOf, is
-// what makes a union open.
-func (s *Schema) isCatchAll() bool {
-	return s.Not != nil
-}
-
 // reservedTags reads the discriminant values a catch-all arm's `not` clause
 // excludes. The clause is the schema's statement of which values are reserved,
 // so it is read rather than inferred from the sibling arms.
@@ -145,9 +138,19 @@ func (s *Schema) reservedTags(discriminant string) ([]string, error) {
 	alternatives := s.Not.Arms()
 	if len(alternatives) == 0 {
 		alternatives = []*Schema{s.Not}
+	} else if !s.Not.hasOnlyConstraints("anyOf") {
+		return nil, fmt.Errorf("unsupported tag exclusion: %v", s.Not.Keywords)
 	}
 	tags := make([]string, 0, len(alternatives))
 	for i, alternative := range alternatives {
+		property := alternative.Properties[discriminant]
+		if !alternative.hasOnlyConstraints("type", "properties", "required") ||
+			(len(alternative.Type) != 0 && !slices.Equal(alternative.Type, TypeSet{jsonObject})) ||
+			len(alternative.Properties) != 1 || !slices.Equal(alternative.Required, []string{discriminant}) ||
+			property == nil || !property.hasOnlyConstraints("type", "const") ||
+			(len(property.Type) != 0 && !slices.Equal(property.Type, TypeSet{jsonString})) {
+			return nil, fmt.Errorf("not alternative %d must exclude exactly the required %q tag", i, discriminant)
+		}
 		tag, err := alternative.armTag(discriminant)
 		if err != nil {
 			return nil, fmt.Errorf("not alternative %d: %w", i, err)

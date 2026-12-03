@@ -192,7 +192,7 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 		allocated := p.arms[armKey{def.SchemaName, i}]
 		tag, _ := arm.armTag(body.Discriminant)
 		planned := &Arm{
-			Tag: tag, GoType: allocated.goType, CatchAll: arm.isCatchAll(), Untagged: arm.isUntagged(body.Discriminant),
+			Tag: tag, GoType: allocated.goType, CatchAll: arm.Not != nil && arm.Properties[body.Discriminant] != nil, Untagged: arm.isUntagged(body.Discriminant),
 		}
 		if tag != "" {
 			planned.TagConst = unexport(allocated.ident) + "Tag"
@@ -207,8 +207,8 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 		}
 
 		var err error
-		if planned.CatchAll {
-			err = p.planCatchAllArm(allocated, arm, def, body.Discriminant, siblingTags, common)
+		if arm.Not != nil {
+			err = p.planFallbackArm(allocated, arm, def, body.Discriminant, siblingTags, common)
 		} else {
 			err = p.planKnownArm(allocated, arm, def, body.Discriminant, common)
 		}
@@ -282,7 +282,7 @@ func checkArmPayload(payload *Def, discriminantName string, common []string) err
 	return nil
 }
 
-func (p *planner) planCatchAllArm(
+func (p *planner) planFallbackArm(
 	allocated allocatedArm,
 	arm *Schema,
 	union *Def,
@@ -296,6 +296,24 @@ func (p *planner) planCatchAllArm(
 	if !sameSet(reserved, siblingTags) {
 		return fmt.Errorf("the catch-all reserves %v but the known arms claim %v", reserved, siblingTags)
 	}
+	exclusion := tagExclusion{TagProperty: discriminant, ReservedTags: reserved}
+	// A value-only fallback discards an unknown tag. Its exclusion still applies
+	// to the input, before decoding removes that property.
+	if arm.Properties[discriminant] == nil {
+		if !arm.hasOnlyConstraints("type", "properties", "required", "not") {
+			return errors.New("unsupported constraints on an untagged fallback")
+		}
+		fields, fieldErr := p.planFields(arm, "", common)
+		if fieldErr != nil {
+			return fieldErr
+		}
+		p.add(&Def{
+			GoName: allocated.goType, Ident: allocated.ident,
+			Doc:  armDoc(allocated.goType, "one arm of "+union.GoName, arm.Description),
+			Body: &structBody{Fields: fields, UntaggedFallback: &exclusion},
+		})
+		return nil
+	}
 	if arm.UnevaluatedProperties != nil && !arm.UnevaluatedProperties.IsTrue() {
 		return errors.New("a catch-all arm that does not admit its sender's properties is not implemented")
 	}
@@ -308,7 +326,7 @@ func (p *planner) planCatchAllArm(
 			"property neither this arm nor its containing object declares is kept in %s, because the schema "+
 			"gives the arm additionalProperties: those keys are the sender's payload.", union.GoName, retainedField))...)
 
-	catchAll := &CatchAll{TagProperty: discriminant, ReservedTags: reserved}
+	catchAll := &CatchAll{tagExclusion: exclusion}
 	fields, err := p.planFields(arm, "", common)
 	if err != nil {
 		return err

@@ -978,7 +978,7 @@ in agreement:
   that adds an obligation fails rather than waiting to be noticed, and a row
   cannot outlive the clause it answers. Being classified is all it asserts; that a
   clause is satisfied is asserted by the tests each row names.
-- **Cross-SDK fixtures**: 165 expected outcomes come from the reference
+- **Cross-SDK fixtures**: expected outcomes come from the reference
   TypeScript SDK's own deserialisation machinery, regenerated from the pinned
   schema and replayed by `go test` with no network. Re-running the oracle
   reproduces every previously recorded answer byte for byte, which is what makes

@@ -2,9 +2,9 @@
   "$comment": "Recorded by internal/cmd/interop against an agent built on the reference implementation. Written by scripts/interop.sh; replayed by interop_test.go. Do not edit.",
   "scenario": "a full turn with a permission prompt",
   "provenance": {
-    "sdkCommit": "ab16fb07b4e7e5dd8e55633b42930857223c4cd0",
-    "sdkVersion": "2.9.1",
-    "schemaRelease": "schema-v1.34.1"
+    "sdkCommit": "6b84c6da9430a1e4aba9c87c0b45f8b43a6aea9a",
+    "sdkVersion": "2.12.0",
+    "schemaRelease": "schema-v1.35.0"
   },
   "observed": {
     "updates": [

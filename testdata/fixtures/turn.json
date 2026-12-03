@@ -291,6 +291,69 @@
         "message": "boom"
       },
       "accepted": false
+    },
+    {
+      "name": "boolean option",
+      "type": "SetSessionConfigOptionRequest",
+      "why": "A tagged boolean carries a JSON boolean.",
+      "input": {
+        "sessionId": "s",
+        "configId": "verbosity",
+        "type": "boolean",
+        "value": true
+      },
+      "accepted": true,
+      "normalized": {
+        "type": "boolean",
+        "value": true,
+        "sessionId": "s",
+        "configId": "verbosity"
+      }
+    },
+    {
+      "name": "malformed tagged boolean",
+      "type": "SetSessionConfigOptionRequest",
+      "why": "The value-ID alternative excludes the reserved boolean tag.",
+      "input": {
+        "sessionId": "s",
+        "configId": "verbosity",
+        "type": "boolean",
+        "value": "enabled"
+      },
+      "accepted": false
+    },
+    {
+      "name": "untagged value ID",
+      "type": "SetSessionConfigOptionRequest",
+      "why": "An ordinary selection needs only its value ID.",
+      "input": {
+        "sessionId": "s",
+        "configId": "verbosity",
+        "value": "enabled"
+      },
+      "accepted": true,
+      "normalized": {
+        "value": "enabled",
+        "sessionId": "s",
+        "configId": "verbosity"
+      }
+    },
+    {
+      "name": "future config type with a value ID",
+      "type": "SetSessionConfigOptionRequest",
+      "why": "The fallback accepts unknown type tags and keeps the value ID.",
+      "input": {
+        "sessionId": "s",
+        "configId": "verbosity",
+        "type": "_future",
+        "value": "enabled"
+      },
+      "accepted": true,
+      "normalized": {
+        "value": "enabled",
+        "sessionId": "s",
+        "configId": "verbosity"
+      }
     }
   ]
 }

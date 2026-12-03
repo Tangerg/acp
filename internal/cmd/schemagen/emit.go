@@ -238,7 +238,7 @@ func (e *emitter) structDef(def *Def, body *structBody) {
 
 func (e *emitter) structUnmarshal(def *Def, body *structBody) {
 	e.printf("func (x *%s) UnmarshalJSON(data []byte) error {\n", def.GoName)
-	if len(body.Fields) > 0 || body.CatchAll != nil {
+	if len(body.Fields) > 0 || body.CatchAll != nil || body.UntaggedFallback != nil {
 		e.printf("\tobject, objectErr := wire.DecodeObject(data)\n")
 	} else {
 		// A type with no properties is still an object, and a value that is not
@@ -246,6 +246,11 @@ func (e *emitter) structUnmarshal(def *Def, body *structBody) {
 		e.printf("\t_, objectErr := wire.DecodeObject(data)\n")
 	}
 	e.printf("\tif objectErr != nil {\n\t\treturn objectErr\n\t}\n")
+	if fallback := body.UntaggedFallback; fallback != nil {
+		e.printf("\tif tag, ok := wire.Tag(object, %q); ok && slices.Contains([]string{%s}, tag) {\n",
+			fallback.TagProperty, quotedStrings(fallback.ReservedTags))
+		e.printf("\t\treturn wire.At(%q, fmt.Errorf(\"acp: %%q is reserved by another arm\", tag))\n\t}\n", fallback.TagProperty)
+	}
 	e.printf("\t*x = %s{}\n", def.GoName)
 	for _, field := range body.Fields {
 		e.fieldUnmarshal(field)

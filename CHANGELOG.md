@@ -6,6 +6,11 @@ migration instructions.
 
 ## Unreleased
 
+- Stable ACP v1.35.0 reserves `type: "boolean"` for JSON boolean values in
+  `session/set_config_option`. Send `{"type":"boolean","value":true}` for a
+  boolean or `{"value":"enabled"}` for a selection. A string with the boolean
+  tag now receives invalid params. The reference SDK is 2.12.0.
+
 - Loading or resuming a session returns a handle for the ID sent on the wire,
   including when the original input is reused after delivery.
 - The agent applies a session close to the preceding prompt and checks

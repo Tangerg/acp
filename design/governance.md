@@ -303,3 +303,13 @@ The review closed the session, wire and generation tasks above. A new peer
 trace or changed protocol pin reopens the affected contract. Keep the remaining
 ordered-admission and resource-lifetime regressions until a peer or OS-level
 test can reproduce the same timing and failure.
+
+## Stable v1 architecture review
+
+The isolated baseline is `8b04674`. The package and ownership map above still
+covers the library, examples, generator and release tools. The baseline race
+suite and generation check passed on Go 1.27.3.
+
+| Area | Change and evidence |
+| --- | --- |
+| Configuration option decoding | The official v1.35.0 schema excludes the boolean tag from the string fallback. A raw client previously received a successful response for a tagged string. The generated arm now enforces the exclusion during decoding and the peer receives invalid params. Four new reference cases cover a boolean, a malformed boolean, a selection and a future tag. SDK 2.12.0 supplied 169 fixture outcomes and five subprocess recordings. |

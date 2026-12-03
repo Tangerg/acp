@@ -48,7 +48,8 @@ type structBody struct {
 	// Embeds is the payload type a generated union arm carries, or empty.
 	Embeds string
 	// CatchAll is set on the open arm of an object union.
-	CatchAll *CatchAll
+	CatchAll         *CatchAll
+	UntaggedFallback *tagExclusion
 	// Flattened is the union a struct carries in its own JSON object, or nil.
 	Flattened *Def
 	// Projection is set on a handle-facing params type.
@@ -138,12 +139,16 @@ func (d *Def) structure() *structBody {
 
 func (d *Def) exported() bool { return token.IsExported(d.GoName) }
 
+type tagExclusion struct {
+	TagProperty  string
+	ReservedTags []string
+}
+
 // A CatchAll is everything the open arm of an object union needs: which
 // discriminant values are reserved, which properties the composed object
 // declares, and the alternatives the arm is itself a union of.
 type CatchAll struct {
-	TagProperty  string
-	ReservedTags []string
+	tagExclusion
 	// ExcludedExtraKeys is the complete declared-property set of the composed
 	// object, including its common fields. Extra may own only the remainder.
 	ExcludedExtraKeys []string

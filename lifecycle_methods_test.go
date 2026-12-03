@@ -13,6 +13,23 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
+func TestMalformedBooleanConfigValueIsRejectedAtAdmission(t *testing.T) {
+	served := make(chan string, 1)
+	stream, ctx := rawClientFor(t, lifecycleAgent(t, served))
+	initializeRaw(ctx, t, stream)
+	response := roundTrip(ctx, t, stream, 2, "session/set_config_option",
+		`{"sessionId":"s","configId":"verbosity","type":"boolean","value":"enabled"}`)
+	var failure acp.Error
+	if response.Error == nil || response.DecodePayload(&failure) != nil || failure.Code != acp.ErrorCodeInvalidParams {
+		t.Fatalf("got result %s, error %s, want invalid params", response.Result, response.Error)
+	}
+	select {
+	case method := <-served:
+		t.Fatalf("invalid value reached %s", method)
+	default:
+	}
+}
+
 func TestReopenedSessionUsesTheIdentitySentToTheAgent(t *testing.T) {
 	const original acp.SessionID = "original"
 	load := &acp.LoadSessionRequest{Cwd: "/w", SessionID: original}

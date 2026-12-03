@@ -1,12 +1,12 @@
 {
   "schema": {
-    "tag": "schema-v1.34.1",
-    "sha256": "79fbeccc5cb5668259ee35ff7440ffd79eaf813742366ac06f707b98bbf789db",
+    "tag": "schema-v1.35.0",
+    "sha256": "d3ddaefbee593abf74beeda91bdf57b58ef99bf90219dc1cb4ae90be3ba18518",
     "metaSha256": "061edb6efa8fb2aa2792459a86ec7268de5fe665bba48b2ffe7939df01481f88"
   },
   "typescript": {
     "repository": "https://github.com/agentclientprotocol/typescript-sdk",
-    "commit": "ab16fb07b4e7e5dd8e55633b42930857223c4cd0"
+    "commit": "6b84c6da9430a1e4aba9c87c0b45f8b43a6aea9a"
   },
   "tools": {
     "nodeMajor": 22,

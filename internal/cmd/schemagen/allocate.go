@@ -118,7 +118,7 @@ func valueArmName(arm *Schema) string {
 func (p *planner) allocateArm(union, disc string, index int, arm *Schema) (allocatedArm, error) {
 	owner := fmt.Sprintf("%s%s arm %d", definitionPointer, union, index)
 	payload := arm.armPayload()
-	if !arm.isCatchAll() && payload != "" && p.armPayloads[payload] == 1 {
+	if arm.Not == nil && payload != "" && p.armPayloads[payload] == 1 {
 		return allocatedArm{goType: p.goNames[payload], ident: p.idents[payload]}, nil
 	}
 
