@@ -72,19 +72,25 @@ func TestAnUndecodableMessageIsAnsweredAndReadingContinues(t *testing.T) {
 	}
 	defer conn.Close() //nolint:errcheck // idempotent.
 
-	for line, want := range map[string]acp.ErrorCode{
-		`not json`:                         acp.ErrorCodeParseError,
-		`[{"jsonrpc":"2.0","method":"x"}]`: acp.ErrorCodeInvalidRequest,
-		`{"jsonrpc":"1.0","id":1,"method":"initialize"}`:   acp.ErrorCodeInvalidRequest,
-		`{"jsonrpc":"2.0","id":1.5,"method":"initialize"}`: acp.ErrorCodeInvalidRequest,
-	} {
-		peer.send(t, line)
-		answer := peer.receive(t)
-		if string(answer["id"]) != "null" || errorCode(t, answer) != want {
-			t.Fatalf("%s was answered %v, want error %d with a null id", line, answer, want)
-		}
+	cases := []struct {
+		line string
+		code acp.ErrorCode
+	}{
+		{`not json`, acp.ErrorCodeParseError},
+		{`[{"jsonrpc":"2.0","method":"x"}]`, acp.ErrorCodeInvalidRequest},
+		{`{"jsonrpc":"1.0","id":1,"method":"initialize"}`, acp.ErrorCodeInvalidRequest},
+		{`{"jsonrpc":"2.0","id":1.5,"method":"initialize"}`, acp.ErrorCodeInvalidRequest},
+	}
+	for _, tc := range cases {
+		peer.send(t, tc.line)
 	}
 	peer.send(t, `{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":1}}`)
+	for _, tc := range cases {
+		answer := peer.receive(t)
+		if string(answer["id"]) != "null" || errorCode(t, answer) != tc.code {
+			t.Fatalf("%s was answered %v, want error %d with a null id", tc.line, answer, tc.code)
+		}
+	}
 	if answer := peer.receive(t); answer["error"] != nil {
 		t.Fatalf("the connection stopped serving after the malformed messages: %v", answer)
 	}

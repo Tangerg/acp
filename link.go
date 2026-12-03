@@ -81,7 +81,9 @@ func (l *link) readLoop() {
 	for {
 		message, err := l.transport.Read(l.life.ctx)
 		if decodeErr, undecodable := errors.AsType[*jsonrpc.DecodeError](err); undecodable {
-			l.undecodable(decodeErr)
+			if !l.undecodable(decodeErr) {
+				return
+			}
 			continue
 		}
 		if err != nil {
@@ -101,20 +103,25 @@ func (l *link) readLoop() {
 // undecodable answers a message that framing delivered but JSON-RPC cannot read.
 // A malformed response fails only the call it names; anything else is answered
 // with an id-less error, without echoing the message back.
-func (l *link) undecodable(decodeErr *jsonrpc.DecodeError) {
+func (l *link) undecodable(decodeErr *jsonrpc.DecodeError) bool {
 	if decodeErr.ResponseID.IsValid() {
-		l.enqueue(func() { l.calls.fail(decodeErr.ResponseID, decodeErr) })
-		return
+		return l.enqueue(func() { l.calls.fail(decodeErr.ResponseID, decodeErr) })
 	}
 	code := ErrorCodeInvalidRequest
 	if decodeErr.Syntax {
 		code = ErrorCodeParseError
 	}
 	l.logger.Warn("an undecodable message was refused", slog.Any("error", decodeErr))
-	l.life.start(func() {
+	return l.refuse(jsonrpc.NullID(), &Error{Code: code, Message: code.String()})
+}
+
+// A refusal has no admitted handler. The delivery queue orders its write with
+// subsequent messages and accounts for it while the peer is still reading.
+func (l *link) refuse(id jsonrpc.ID, failure *Error) bool {
+	return l.enqueue(func() {
 		ctx, cancel := l.life.detached()
 		defer cancel()
-		l.writeErrorResponse(ctx, jsonrpc.NullID(), &Error{Code: code, Message: code.String()})
+		l.writeErrorResponse(ctx, id, failure)
 	})
 }
 
@@ -153,12 +160,7 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 
 	call, err := l.requests.accept(l.life.ctx, request)
 	if errors.Is(err, errDuplicateRequestID) {
-		l.life.start(func() {
-			ctx, cancel := l.life.detached()
-			defer cancel()
-			l.writeErrorResponse(ctx, request.ID, newError(ErrorCodeInvalidRequest, "%s", err))
-		})
-		return true
+		return l.refuse(request.ID, newError(ErrorCodeInvalidRequest, "%s", err))
 	}
 	if err != nil {
 		l.endReading(err)
