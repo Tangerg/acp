@@ -1,10 +1,6 @@
 package wire
 
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-)
+import "encoding/json"
 
 // Tag reads a union's discriminant, and reports absent for a property that is
 // present but not a string.
@@ -43,27 +39,8 @@ func TagObject(name, tag string, v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw = bytes.TrimSpace(raw)
-	if kind(raw) != '{' {
-		return nil, fmt.Errorf("a union arm must encode as an object, got %s", describe(raw))
-	}
-	key, err := json.Marshal(name)
-	if err != nil {
-		return nil, err
-	}
-	value, err := json.Marshal(tag)
-	if err != nil {
-		return nil, err
-	}
-
-	rest := bytes.TrimSpace(raw[1:])
-	out := make([]byte, 0, len(raw)+len(key)+len(value)+2)
-	out = append(out, '{')
-	out = append(out, key...)
-	out = append(out, ':')
-	out = append(out, value...)
-	if kind(rest) != '}' {
-		out = append(out, ',')
-	}
-	return append(out, rest...), nil
+	object := ObjectWriter{buf: make([]byte, 0, len(raw)+len(name)+len(tag)+6)}
+	object.Set(name, tag)
+	object.Embed(raw)
+	return object.Bytes()
 }

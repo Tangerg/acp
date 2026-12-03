@@ -113,11 +113,7 @@ func (w *ObjectWriter) SetRaw(name string, raw []byte) {
 	if w.err != nil {
 		return
 	}
-	key, err := json.Marshal(name)
-	if err != nil {
-		w.err = At(name, err)
-		return
-	}
+	key, _ := json.Marshal(name) // A string always encodes, including an empty property name.
 	if len(w.buf) == 0 {
 		w.buf = append(w.buf, '{')
 	} else {
@@ -251,15 +247,10 @@ func describe(data []byte) string {
 // numeric sessionId names the property the session scope requires and is still not
 // a session scope, so the check runs each candidate's own codec rather than
 // looking for its property names.
-//
-// No alternatives means the arm is not a union and every value satisfies it.
 func SatisfiesAnyAlternative(
 	extra map[string]json.RawMessage,
 	alternatives ...func([]byte) error,
 ) bool {
-	if len(alternatives) == 0 {
-		return true
-	}
 	encoded, err := json.Marshal(extra)
 	if err != nil {
 		return false

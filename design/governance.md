@@ -34,7 +34,7 @@ start within that package.
 | --- | --- | --- |
 | Message grammar, method names, direction and scope | The pinned schema and method directory feed the generator. The manifest defines Go-specific choices. | Generator check, generated round trips, dispatcher coverage, exported surface and schema obligations |
 | JSON-RPC envelopes and integer spelling | `jsonrpc` handles envelopes. Both envelope and payload decoding use `internal/jsonnumber`. | Envelope tests, integer fuzzing |
-| Object fields, unions and optional values | `internal/wire` implements codecs used by generated types. `Opt` owns presence and `Meta` owns private copies of extension data. | Wire tests, cross-SDK fixtures, fixed-point fuzzing |
+| Object fields, unions and optional values | `internal/wire` implements codecs used by generated types. `Opt` owns presence and `Meta` owns private copies of extension data. | Public codec examples, cross-SDK fixtures, fixed-point fuzzing |
 | Handler configuration, authentication offers and capability gates | Peer constructors bind callbacks. The method gate table relates each method to its advertised capability. `negotiation` publishes the agreement per connection. | Handshake, capability and callback tests |
 | Incoming work and outgoing calls | `queue` orders delivery. `requests` owns each answer claim and handler slot. `calls` owns correlation and late response delivery. | Limit, cancellation and request tests |
 | Connection lifetime and transport | `lifetime` owns shutdown and the terminal error. The stream connection owns framing. Each transport owns its resources and release policy. | Shutdown, subprocess, framing and race tests |
@@ -215,3 +215,19 @@ It starts a successor while the previous response is blocked, reads the previous
 response, observes a further overlap refused and cancels the successor. The full
 race suite passed. Temporarily discarding the cancellation decision made both
 this test and the public handler-abort test receive an internal error.
+
+### Wire evidence
+
+Tagged union arms now use the same object writer as flattened payloads. A
+path error always has a property or index, and the generator only emits a
+catch-all alternative check when the schema supplies alternatives. Both
+previous exceptions were reachable solely by calling private helpers in tests.
+
+The SDK's public encoders now carry the URI syntax corpus and the expected
+bytes for form maps, including an escaped key and the empty map. Decoder and
+encoder failures identify the offending environment key or prompt index. This
+replaces stand-in unions and optional values, manually assembled path errors,
+and tests of the JSON comparison helper already covered by the fixture verifier.
+An intentionally wrong union tag failed the TypeScript fixtures, exact-byte
+examples and Zed recordings. The notification encoder benchmark retained its
+baseline 49 allocations per operation.

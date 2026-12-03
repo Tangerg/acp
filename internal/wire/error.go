@@ -30,16 +30,12 @@ var ErrNotNullable = errors.New("property may not be null")
 // protocol method that carries a fifteen-arm union inside an array inside a
 // request has no way to find the offending property.
 type PathError struct {
-	// Path is a JSON pointer relative to the value being decoded, or empty when
-	// the failure is the value itself.
+	// Path starts at the property or array index that introduced the error.
 	Path string
 	Err  error
 }
 
 func (e *PathError) Error() string {
-	if e.Path == "" {
-		return e.Err.Error()
-	}
 	return e.Path + ": " + e.Err.Error()
 }
 
@@ -69,9 +65,7 @@ func prepend(segment string, err error) error {
 	return &PathError{Path: segment, Err: err}
 }
 
-// escapePointer applies RFC 6901 escaping. No property name in the published
-// schema needs it, which is exactly why it is done here rather than trusted to
-// stay that way.
+// escapePointer preserves caller-defined map keys containing a slash or tilde.
 func escapePointer(name string) string {
 	if !strings.ContainsAny(name, "~/") {
 		return name

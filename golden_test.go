@@ -3,6 +3,7 @@ package acp_test
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/Tangerg/acp"
@@ -123,6 +124,20 @@ func TestGoldenEncoding(t *testing.T) {
 			want: `{"name":"n","size":9223372036854775807,"uri":"file:///a"}`,
 		},
 		{
+			name: "form property names are escaped and their union tags survive",
+			why:  "a peer must be able to reconstruct each property's control from its tag",
+			value: &acp.ElicitationSchema{Properties: map[string]acp.ElicitationPropertySchema{
+				"z": &acp.StringPropertySchema{}, `a"`: &acp.BooleanPropertySchema{},
+			}},
+			want: `{"type":"object","properties":{"a\"":{"type":"boolean"},"z":{"type":"string"}}}`,
+		},
+		{
+			name:  "an empty form still has a properties object",
+			why:   "a Go caller can leave the map nil but a peer requires an object",
+			value: &acp.ElicitationSchema{},
+			want:  `{"type":"object","properties":{}}`,
+		},
+		{
 			name:  "an empty object is an object",
 			why:   "a type all of whose properties are optional still encodes as {}, never as null",
 			value: &acp.Annotations{},
@@ -167,12 +182,14 @@ func TestGoldenEncodingSurvivesADecode(t *testing.T) {
 // a caller who forgot to set one would otherwise send null inside an array of
 // objects.
 func TestEncodingRefusesANilUnionArm(t *testing.T) {
-	_, err := json.Marshal(&acp.PromptRequest{
-		SessionID: "sess-1",
-		Prompt:    []acp.ContentBlock{nil},
-	})
-	if err == nil {
-		t.Fatal("encoded a nil content block; the peer would have received null where an object is required")
+	for _, arm := range []acp.ContentBlock{nil, (*acp.TextContent)(nil)} {
+		_, err := json.Marshal(&acp.PromptRequest{
+			SessionID: "sess-1",
+			Prompt:    []acp.ContentBlock{&acp.TextContent{Text: "ok"}, arm},
+		})
+		if err == nil || !strings.Contains(err.Error(), "/prompt/1:") {
+			t.Fatalf("encoding a nil content block returned %v, want an error locating /prompt/1", err)
+		}
 	}
 }
 
@@ -207,5 +224,13 @@ func TestEncodingRefusesAReservedCatchAllDiscriminant(t *testing.T) {
 	_, err := json.Marshal(&acp.MultiSelectItemsOther{Type: "string"})
 	if err == nil {
 		t.Fatal(`encoded a catch-all arm tagged "string", which a known arm reserves`)
+	}
+}
+
+func TestInvalidEnvironmentNamesTheOffendingKey(t *testing.T) {
+	var method acp.AuthMethodTerminal
+	err := json.Unmarshal([]byte(`{"id":"auth","name":"Auth","env":{"tool/x~y":null}}`), &method)
+	if err == nil || !strings.Contains(err.Error(), "/env/tool~1x~0y:") {
+		t.Fatalf("decoding invalid auth environment returned %v, want the escaped path to the key", err)
 	}
 }

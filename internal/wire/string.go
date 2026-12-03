@@ -14,9 +14,9 @@ type StringConstraints struct {
 	AbsoluteURI bool
 }
 
-// Validate counts Unicode code points, as JSON Schema requires, rather than
+// validate counts Unicode code points, as JSON Schema requires, rather than
 // storage bytes or display graphemes.
-func (c StringConstraints) Validate(value string) error {
+func (c StringConstraints) validate(value string) error {
 	if c.MinLength > math.MaxInt || utf8.RuneCountInString(value) < int(c.MinLength) {
 		return fmt.Errorf("string has fewer than %d characters", c.MinLength)
 	}
@@ -33,7 +33,7 @@ func (c StringConstraints) Decode(data []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if validationErr := c.Validate(value); validationErr != nil {
+	if validationErr := c.validate(value); validationErr != nil {
 		return "", validationErr
 	}
 	return value, nil
@@ -42,7 +42,7 @@ func (c StringConstraints) Decode(data []byte) (string, error) {
 // Encode checks constraints before writing, so local construction cannot bypass
 // rules applied to peer input.
 func (c StringConstraints) Encode(value string) ([]byte, error) {
-	if err := c.Validate(value); err != nil {
+	if err := c.validate(value); err != nil {
 		return nil, err
 	}
 	return json.Marshal(value)
