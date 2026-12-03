@@ -4,7 +4,7 @@ This file records caller-visible changes, newest first. The module is pre-1.0, s
 a minor release may change its public API. Each released entry will include
 migration instructions.
 
-## Unreleased
+## v0.5.0 — 2026-12-03
 
 - An accepted form can omit `content` or send `null` even when the form lists
   required properties. A submitted object still has to include those properties.
