@@ -143,7 +143,7 @@ func (a *AgentConfig) methods() map[string]*methodBinding[*AgentConn] {
 			decode:   decoderFor[InitializeRequest],
 			register: (*AgentConn).registerInitialize,
 		},
-		methodAuthenticate:           answering(serveAuthenticate(a.Authenticate)),
+		methodAuthenticate:           handled(a.Authenticate).registeredBy((*AgentConn).registerAuthenticate),
 		methodLogout:                 handled(a.Logout),
 		methodSessionNew:             handled(a.NewSession).registeredBy(opensSession(a.SessionOpened)),
 		methodSessionList:            handled(a.ListSessions),
@@ -152,7 +152,7 @@ func (a *AgentConfig) methods() map[string]*methodBinding[*AgentConn] {
 		methodSessionSetMode:         handledInSession(a.SetMode),
 		methodSessionSetConfigOption: handledInSession(a.SetConfigOption),
 		methodSessionDelete:          handledInSession(a.DeleteSession),
-		methodSessionClose:           handledInSession(closeSession(a.CloseSession)),
+		methodSessionClose:           handledInSession(a.CloseSession).registeredBy((*AgentConn).registerCloseSession),
 		methodSessionPrompt:          answering(servePrompt(a.Prompt)).registeredBy((*AgentConn).registerPrompt),
 		methodSessionCancel:          notified(serveCancel(a.Cancel)),
 	}
@@ -323,21 +323,11 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 	return nil
 }
 
-// closeSession cancels the session's turn before the handler frees it: the
-// schema says the agent "must cancel any ongoing work related to the session
-// (treat it as if session/cancel was called)", and the turn is the connection's.
-// The application's Cancel handler is not invoked; it is about to be told
-// something more specific.
-func closeSession(
-	handler func(context.Context, *AgentSession, *CloseSessionRequest) (*CloseSessionResponse, error),
-) func(context.Context, *AgentSession, *CloseSessionRequest) (*CloseSessionResponse, error) {
-	if handler == nil {
-		return nil
-	}
-	return func(ctx context.Context, session *AgentSession, request *CloseSessionRequest) (*CloseSessionResponse, error) {
-		session.conn.cancelTurn(session.id)
-		return handler(ctx, session, request)
-	}
+// The close applies to the turn preceding it on the wire. By the time the
+// application's close handler runs, another prompt may already own the session.
+func (c *AgentConn) registerCloseSession(call *inboundRequest) registration {
+	c.cancelTurn(paramsOf[CloseSessionRequest](call).SessionID)
+	return registration{}
 }
 
 // registerInitialize negotiates in wire order, so every message read after an
@@ -368,22 +358,12 @@ func (c *AgentConn) registerInitialize(call *inboundRequest) registration {
 	})
 }
 
-// serveAuthenticate holds the identifier to what this agent offered before its
-// handler is asked to authenticate it.
-func serveAuthenticate(
-	handler func(context.Context, *AgentConn, *AuthenticateRequest) (*AuthenticateResponse, error),
-) func(*AgentConn, context.Context, *inboundRequest, *AuthenticateRequest) (*AuthenticateResponse, error) {
-	if handler == nil {
-		return nil
+func (c *AgentConn) registerAuthenticate(call *inboundRequest) registration {
+	method := paramsOf[AuthenticateRequest](call).MethodID
+	if err := c.negotiation.agreed().authenticates(method); err != nil {
+		return answered(nil, newError(ErrorCodeInvalidParams, "%s", err))
 	}
-	return func(c *AgentConn, ctx context.Context, _ *inboundRequest, request *AuthenticateRequest) (
-		*AuthenticateResponse, error,
-	) {
-		if refusal := c.negotiation.agreed().authenticates(request.MethodID); refusal != nil {
-			return nil, newError(ErrorCodeInvalidParams, "%s", refusal)
-		}
-		return handler(ctx, c, request)
-	}
+	return registration{}
 }
 
 // registerPrompt claims the session's turn in wire order, so a cancellation that

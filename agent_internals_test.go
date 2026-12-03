@@ -43,6 +43,80 @@ func initializeRawAgent(t *testing.T, stream Connection) {
 	}
 }
 
+func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
+	agent, err := NewAgent(&AgentConfig{
+		NewSession: newSessionHandler, Prompt: endTurn,
+		CloseSession: func(context.Context, *AgentSession, *CloseSessionRequest) (*CloseSessionResponse, error) {
+			return &CloseSessionResponse{}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := newAgentConn(agent, nil)
+	conn.negotiation.accept(&InitializeRequest{}, &InitializeResponse{AgentCapabilities: agent.capabilities})
+	dispatch := func(request *jsonrpc.Request) *inboundRequest {
+		t.Helper()
+		call, err := conn.requests.accept(t.Context(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry := conn.side.register(call, request); entry.automatic != nil {
+			t.Fatalf("registering %s: %+v", request.Method, entry.automatic)
+		}
+		return call
+	}
+	first := dispatch(rawCall(1, methodSessionPrompt, promptParams))
+	closing := dispatch(rawCall(2, methodSessionClose, cancelParams))
+	if !errors.Is(first.ctx.Err(), context.Canceled) {
+		t.Error("the turn preceding close is still running")
+	}
+	if _, err := conn.side.serve(first.ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	next := dispatch(rawCall(3, methodSessionPrompt, promptParams))
+	if _, err := conn.side.serve(closing.ctx, closing); err != nil {
+		t.Fatal(err)
+	}
+	if err := next.ctx.Err(); err != nil {
+		t.Fatalf("the delayed close handler cancelled a later turn: %v", err)
+	}
+}
+
+func TestAuthenticationUsesTheOfferPrecedingItsRequest(t *testing.T) {
+	agent, err := NewAgent(&AgentConfig{
+		NewSession: newSessionHandler, Prompt: endTurn,
+		AuthMethods: []AuthMethod{&AuthMethodTerminal{ID: "tui", Name: "Terminal"}},
+		Authenticate: func(context.Context, *AgentConn, *AuthenticateRequest) (*AuthenticateResponse, error) {
+			t.Error("a terminal method reached the authentication handler")
+			return &AuthenticateResponse{}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := newAgentConn(agent, nil)
+	conn.registerInitialize(&inboundRequest{params: &InitializeRequest{}})
+	request := rawCall(1, methodAuthenticate, `{"methodId":"tui"}`)
+	call, err := conn.requests.accept(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := conn.side.register(call, request)
+	var later InitializeRequest
+	later.ClientCapabilities.Auth.Terminal = true
+	conn.registerInitialize(&inboundRequest{params: &later})
+	if entry.automatic != nil {
+		err = entry.automatic.err
+	} else {
+		_, err = conn.side.serve(call.ctx, call)
+	}
+	var refusal *Error
+	if !errors.As(err, &refusal) || refusal.Code != ErrorCodeInvalidParams || !strings.Contains(refusal.Message, "not one of the authentication methods offered") {
+		t.Fatalf("authenticate was judged against a later offer: %v", err)
+	}
+}
+
 // A connection refuses work before initialize, because serving it would mean
 // serving it under capabilities nobody has exchanged.
 func TestAnAgentRefusesWorkBeforeInitialize(t *testing.T) {

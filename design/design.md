@@ -584,8 +584,11 @@ the connection takes them:
 
 ### Ordered delivery, and the one rule it imposes
 
-Inbound messages pass through an ordered stage before dispatch. Two promises
-depend on it:
+Inbound messages pass through an ordered stage before dispatch. The agent
+checks authentication against the preceding handshake and applies a session
+close to the turn active at that position. A worker may run after another
+initialize or prompt has already arrived. Delivery also orders notifications
+and responses:
 
 - `session/update` is an ordered stream of chunks, tool calls, and plans. Serving
   two notifications concurrently would scramble a turn's output.
