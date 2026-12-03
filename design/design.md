@@ -564,6 +564,11 @@ and obliges the agent to finish the outstanding `session/prompt` with the
 cancelled stop reason. Cancelling a `Prompt`'s context does the first;
 `ClientSession.Cancel` does the second.
 
+For a permission request, each peer captures the offered option IDs before
+sending the request or handing it to the UI. Each ID must identify one option.
+The captured set determines which selections can be accepted, including after
+the application reuses its request or edits the options shown in the UI.
+
 Separating them leaves obligations that cannot be an application's problem, and
 the connection takes them:
 

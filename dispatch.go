@@ -52,8 +52,8 @@ type dispatch[Conn any] struct {
 
 // judge decides in wire order whether this side serves an inbound message, and
 // decodes its params once. It returns the method's row, or nil for a method the
-// specification does not define, whose params stay raw. Every check happens here, before any goroutine,
-// so what a message is judged against is what preceded it on the wire.
+// specification does not define, whose params stay raw. A bound method can
+// apply its own ordered admission rules during registration.
 func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], any, *Error) {
 	method := request.Method
 	agreed := d.negotiation.agreed()

@@ -174,3 +174,23 @@ points where caller input, ordered delivery or the pinned schema changes hands.
 | Dependency direction | Lint rejects cross-imports between the envelope and payload codecs and production imports of JSON test assertions. An isolated generator build now has only its own source. Three temporary imports compiled in the full module and failed their respective new checks. |
 | Reference and null semantics | Fixed. A reference with a tighter length and a reference combined with integer-or-null both lost part of their schema. Reference resolution now distinguishes a null-only branch from a nullable one and refuses constraints it cannot represent. |
 | Session lifecycle tests | Removed pointer-address assertions left over from a handle registry retired before this pass. Public tests now observe session identity, late completion after a waiter leaves, and the single turn shared by independently reopened handles. |
+
+### Verification of this revision
+
+| Check | Result |
+| --- | --- |
+| Public SDK | The release comparison with `v0.4.0` reported the compatible `jsonrpc.Response.DecodePayload` addition from the preceding pass. This pass used the existing public interfaces. The pinned schema, generated sources, exported names and reference recordings match `f6e1bb9` byte for byte. |
+| Runtime | The uncached race suite passed on macOS arm64 with Go 1.27.3 and 1.27.4. Five targeted session and admission tests also passed ten race-enabled repetitions. All four fuzz targets passed 30-second runs. |
+| Independent protocol checks | TypeScript SDK 2.9.1 reproduced 165 fixture expectations and five subprocess transcripts. The three recorded Zed sessions replayed. The example client approved an append by a real child agent and preserved the existing note. |
+| Build and tooling | All six CI cross-target vet and build pairs passed. Linux and Windows test sources compiled. Three-platform lint and callable reachability, standalone generation, module tidiness, formatting, documentation checks and the benchmark entry points passed. |
+| Dependencies | The vulnerability checker reported zero affected symbols on Go 1.27.3 and one standard-library module advisory, `GO-2026-6859`. The Go 1.27.4 scan reported no findings. |
+
+### Task pool after review
+
+The actionable items in the table above are closed. Native Linux and Windows
+race execution remains with hosted CI. A schema pin with a new field or union
+shape reopens generator conformance against the reference SDK. A change to
+session persistence reopens the application contract for close, delete and
+resume. The SDK currently owns the connection and its turns, while the agent
+owns stored history. That distinction also defines where parallel changes to
+these behaviors belong.
