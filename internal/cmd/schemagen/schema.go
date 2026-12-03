@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -16,8 +18,7 @@ import (
 
 // A Schema is one JSON Schema node, holding every keyword the published Agent
 // Client Protocol schema uses and nothing else. A keyword this struct does not
-// name is a keyword the generator has never seen, and [checkKnownKeywords]
-// reports it rather than letting it be silently ignored. Where a known keyword
+// name is rejected at its source location. Where a known keyword
 // is legal is the planner's to enforce: each planning step refuses the keywords
 // it does not consume.
 type Schema struct {
@@ -66,39 +67,64 @@ type Schema struct {
 	Keywords []string `json:"-"`
 }
 
-// knownKeywords is the closed set this generator implements, derived from the
-// decoded fields' tags so that the allow-list and the decoder cannot disagree.
-var knownKeywords = schemaKeywords()
-
-func schemaKeywords() map[string]bool {
-	known := make(map[string]bool)
+// Field tags select the destination for each keyword. The decoder also records
+// presence, including false and null, for the planner's constraint checks.
+var schemaFields = func() map[string]int {
+	fields := make(map[string]int)
 	for field := range reflect.TypeFor[Schema]().Fields() {
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if name != "" && name != "-" {
-			known[name] = true
+			fields[name] = field.Index[0]
 		}
 	}
-	return known
+	return fields
+}()
+
+func (s *Schema) decode(in *jsontext.Decoder) error {
+	return readObject(in, func(key string) error {
+		index, ok := schemaFields[key]
+		if !ok {
+			return fmt.Errorf("#%s: unimplemented schema keyword %q", in.StackPointer().Parent(), key)
+		}
+		s.Keywords = append(s.Keywords, key)
+		if key == "properties" {
+			s.Properties = make(map[string]*Schema)
+			return readObject(in, func(name string) error {
+				var property Schema
+				if err := jsonv2.UnmarshalDecode(in, &property); err != nil {
+					return err
+				}
+				s.Properties[name] = &property
+				s.PropertyOrder = append(s.PropertyOrder, name)
+				return nil
+			})
+		}
+		field := reflect.ValueOf(s).Elem().Field(index)
+		return jsonv2.UnmarshalDecode(in, field.Addr().Interface())
+	})
 }
 
-func (s *Schema) UnmarshalJSON(data []byte) error {
-	type plain Schema
-	if err := json.Unmarshal(data, (*plain)(s)); err != nil {
-		return err
-	}
-	top, err := objectKeys(data)
+// readObject gives the consumer each member name in source order and leaves
+// the decoder at its value.
+func readObject(in *jsontext.Decoder, member func(string) error) error {
+	start, err := in.ReadToken()
 	if err != nil {
 		return err
 	}
-	s.Keywords = top
-	if raw, ok := rawProperty(data, "properties"); ok {
-		order, keysErr := objectKeys(raw)
-		if keysErr != nil {
-			return keysErr
-		}
-		s.PropertyOrder = order
+	if start.Kind() != '{' {
+		return fmt.Errorf("expected a schema object, got %s", start.Kind())
 	}
-	return nil
+	for in.PeekKind() != '}' {
+		name, readErr := in.ReadToken()
+		if readErr != nil {
+			return readErr
+		}
+		if memberErr := member(name.String()); memberErr != nil {
+			return memberErr
+		}
+	}
+	_, err = in.ReadToken()
+	return err
 }
 
 // A BoolOrSchema is a keyword whose value is either a boolean or a subschema,
@@ -108,14 +134,13 @@ type BoolOrSchema struct {
 	Schema *Schema
 }
 
-func (b *BoolOrSchema) UnmarshalJSON(data []byte) error {
-	var flag bool
-	if err := json.Unmarshal(data, &flag); err == nil {
-		b.Bool = &flag
-		return nil
+func (b *BoolOrSchema) UnmarshalJSONFrom(in *jsontext.Decoder) error {
+	switch in.PeekKind() {
+	case 't', 'f':
+		return jsonv2.UnmarshalDecode(in, &b.Bool)
+	default:
+		return jsonv2.UnmarshalDecode(in, &b.Schema)
 	}
-	b.Schema = new(Schema)
-	return b.Schema.UnmarshalJSON(data)
 }
 
 // IsTrue reports the boolean true, which admits any value.
@@ -251,9 +276,9 @@ type Document struct {
 // loadDocument validates the schema as JSON Schema, refuses keywords the
 // generator does not implement, and decodes it.
 func loadDocument(data []byte) (*Document, error) {
-	standard, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("decode JSON Schema: %w", err)
+	standard, parseErr := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	if parseErr != nil {
+		return nil, fmt.Errorf("decode JSON Schema: %w", parseErr)
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft2020)
@@ -265,197 +290,36 @@ func loadDocument(data []byte) (*Document, error) {
 	if _, compileErr := compiler.Compile(resource); compileErr != nil {
 		return nil, fmt.Errorf("compile JSON Schema: %w", compileErr)
 	}
-	// Definitions need checking even when no root references them. Defaults are
-	// annotations in JSON Schema, but become executable values in generated code.
-	if validationErr := visitDefinitions(data, func(path string, node map[string]json.RawMessage) error {
-		fragment := (&url.URL{Fragment: strings.TrimPrefix(path, "#")}).String()
-		compiled, compileErr := compiler.Compile(resource + fragment)
-		if compileErr != nil {
-			return compileErr
+	// Every typed subschema, including one in an unreferenced definition, is
+	// checked at the pointer where it was decoded. JSON Schema treats defaults
+	// as annotations; the generator uses them as executable values.
+	nodes := jsonv2.UnmarshalFromFunc(func(in *jsontext.Decoder, node *Schema) error {
+		if err := node.decode(in); err != nil {
+			return err
 		}
-		if raw, present := node["default"]; present {
-			value, decodeErr := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-			if decodeErr != nil {
-				return decodeErr
-			}
-			if defaultErr := compiled.Validate(value); defaultErr != nil {
-				return fmt.Errorf("%s: invalid default: %w", path, defaultErr)
-			}
+		path := in.StackPointer()
+		fragment := (&url.URL{Fragment: string(path)}).String()
+		compiled, err := compiler.Compile(resource + fragment)
+		if err != nil || node.Default == nil {
+			return err
+		}
+		value, err := jsonschema.UnmarshalJSON(bytes.NewReader(node.Default))
+		if err != nil {
+			return err
+		}
+		if invalid := compiled.Validate(value); invalid != nil {
+			return fmt.Errorf("#%s: invalid default: %w", path, invalid)
 		}
 		return nil
-	}); validationErr != nil {
-		return nil, fmt.Errorf("validate JSON Schema: %w", validationErr)
-	}
-	if keywordErr := checkKnownKeywords(data); keywordErr != nil {
-		return nil, keywordErr
-	}
-
+	})
 	var doc Document
-	if decodeErr := json.Unmarshal(data, &doc); decodeErr != nil {
-		return nil, decodeErr
+	if err := jsonv2.Unmarshal(data, &doc, jsonv2.WithUnmarshalers(nodes)); err != nil {
+		return nil, fmt.Errorf("decode schema definitions: %w", err)
 	}
 	if len(doc.Defs) == 0 {
 		return nil, errors.New("the schema has no $defs")
 	}
 	return &doc, nil
-}
-
-// objectKeys returns a JSON object's keys in document order.
-func objectKeys(data []byte) ([]string, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	tok, err := dec.Token()
-	if err != nil {
-		return nil, err
-	}
-	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
-		return nil, fmt.Errorf("expected a JSON object, got %v", tok)
-	}
-	var keys []string
-	for dec.More() {
-		name, nameErr := dec.Token()
-		if nameErr != nil {
-			return nil, nameErr
-		}
-		key, ok := name.(string)
-		if !ok {
-			return nil, fmt.Errorf("expected a property name, got %v", name)
-		}
-		keys = append(keys, key)
-		if skipErr := skipValue(dec); skipErr != nil {
-			return nil, skipErr
-		}
-	}
-	return keys, nil
-}
-
-// skipValue consumes one complete JSON value, including a nested object or
-// array, so that the next token is the following property name.
-func skipValue(dec *json.Decoder) error {
-	depth := 0
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		if delim, ok := tok.(json.Delim); ok {
-			switch delim {
-			case '{', '[':
-				depth++
-			case '}', ']':
-				depth--
-			}
-		}
-		if depth == 0 {
-			return nil
-		}
-	}
-}
-
-func rawProperty(data []byte, name string) (json.RawMessage, bool) {
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(data, &top); err != nil {
-		return nil, false
-	}
-	raw, ok := top[name]
-	return raw, ok
-}
-
-// checkKnownKeywords walks every node reachable from the document and reports
-// the first keyword the generator does not implement. A generator that ignored
-// what it did not understand would turn a schema bump that adds a constraint into
-// types that silently do not enforce it.
-func checkKnownKeywords(raw []byte) error {
-	return visitDefinitions(raw, func(path string, node map[string]json.RawMessage) error {
-		for _, key := range sortedKeys(node) {
-			if !knownKeywords[key] {
-				return fmt.Errorf("%s: unimplemented schema keyword %q", path, key)
-			}
-		}
-		return nil
-	})
-}
-
-func visitDefinitions(raw []byte, visit func(string, map[string]json.RawMessage) error) error {
-	var top struct {
-		Defs map[string]json.RawMessage `json:"$defs"`
-	}
-	if err := json.Unmarshal(raw, &top); err != nil {
-		return err
-	}
-	// The raw document's own definitions, not the parsed ones: the parse silently
-	// drops what it does not name, and what it drops is exactly what this exists
-	// to find.
-	for _, name := range sortedKeys(top.Defs) {
-		if err := visitNode(definitionPointer+escapePointer(name), top.Defs[name], visit); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func visitNode(path string, node json.RawMessage, visit func(string, map[string]json.RawMessage) error) error {
-	if kind(node) != '{' {
-		return nil // a boolean or a scalar subschema has no keywords to check
-	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(node, &obj); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	if err := visit(path, obj); err != nil {
-		return err
-	}
-	for _, key := range sortedKeys(obj) {
-		if err := visitChildren(path, key, obj[key], visit); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func visitChildren(path, key string, value json.RawMessage, visit func(string, map[string]json.RawMessage) error) error {
-	switch key {
-	case "properties":
-		var props map[string]json.RawMessage
-		if err := json.Unmarshal(value, &props); err != nil {
-			return fmt.Errorf("%s/properties: %w", path, err)
-		}
-		for _, name := range sortedKeys(props) {
-			if err := visitNode(path+"/properties/"+escapePointer(name), props[name], visit); err != nil {
-				return err
-			}
-		}
-	case "allOf", "anyOf", "oneOf":
-		var list []json.RawMessage
-		if err := json.Unmarshal(value, &list); err != nil {
-			return fmt.Errorf("%s/%s: %w", path, key, err)
-		}
-		for i, arm := range list {
-			if err := visitNode(fmt.Sprintf("%s/%s/%d", path, key, i), arm, visit); err != nil {
-				return err
-			}
-		}
-	case "items", "not", "additionalProperties", "unevaluatedProperties":
-		return visitNode(path+"/"+key, value, visit)
-	}
-	return nil
-}
-
-func escapePointer(value string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(value, "~", "~0"), "/", "~1")
-}
-
-// kind returns the first significant byte of a JSON value, which is enough to
-// tell an object from anything else.
-func kind(data []byte) byte {
-	for _, b := range data {
-		switch b {
-		case ' ', '\t', '\r', '\n':
-			continue
-		default:
-			return b
-		}
-	}
-	return 0
 }
 
 // sortedKeys keeps every pass over the schema deterministic: a generator whose

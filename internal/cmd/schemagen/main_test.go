@@ -124,6 +124,8 @@ func TestSchemaGenerator(t *testing.T) {
 		{"default at an escaped schema location", schemaPath, unrelatedDef, `"Unrelated":{"type":"object","properties":{"~/%":{"type":"integer","minimum":9007199254740993,"default":9007199254740992}}}`, "default"},
 		{"schema refers outside the repository", schemaPath, unrelatedDef, `"Unrelated":{"$ref":"` + fileURI + `"}`, "no URLLoader registered"},
 		{"unresolved local reference", schemaPath, labelRef, `{"$ref":"#/$defs/Missing"}`, "Missing"},
+		{"duplicate keyword in a definition", schemaPath, labelDef, `"Label":{"type":"number","type":"string"}`, "duplicate object member name"},
+		{"unknown keyword in an unused map value", schemaPath, unrelatedDef, `"Unrelated":{"additionalProperties":{"properties":{"~/%":{"futureConstraint":true}}}}`, "#/$defs/Unrelated/additionalProperties/properties/~0~1%"},
 		{"unsupported keyword", schemaPath, labelDef, `"Label":{"type":"string","maxLength":3}`, "maxLength"},
 		{"wrong peer owns request route", schemaPath, `"ClientRequest"`, `"AgentRequest"`, "Question"},
 		{"wrong peer owns response route", schemaPath, `"AgentResponse"`, `"ClientResponse"`, "Answer"},
