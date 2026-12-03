@@ -43,11 +43,9 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 				ctx := withServingRequest(context.WithoutCancel(parent.ctx), parent)
 				elicited := make(chan error, 1)
 				go func() {
-					_, err := conn.CreateElicitation(ctx, &CreateElicitationParams{
-						Message: "?", Mode: &ElicitationFormMode{RequestedSchema: ElicitationSchema{
-							Type: ElicitationSchemaTypeObject, Properties: map[string]ElicitationPropertySchema{},
-						}},
-					})
+					_, err := conn.CreateElicitation(ctx, NewFormElicitation("?", ElicitationSchema{
+						Type: ElicitationSchemaTypeObject, Properties: map[string]ElicitationPropertySchema{},
+					}))
 					elicited <- err
 				}()
 				<-blocked.entered
@@ -106,11 +104,11 @@ func (s *blockedElicitationStream) Write(ctx context.Context, message jsonrpc.Me
 }
 
 func TestARequestAnswerCannotOvertakeItsScopedElicitationWrite(t *testing.T) {
-	for name, mode := range map[string]CreateElicitationRequestValue{
-		"form": &ElicitationFormMode{RequestedSchema: ElicitationSchema{
+	for name, params := range map[string]*CreateElicitationParams{
+		"form": NewFormElicitation("?", ElicitationSchema{
 			Type: ElicitationSchemaTypeObject, Properties: map[string]ElicitationPropertySchema{},
-		}},
-		"url": &ElicitationURLMode{ElicitationID: "login", URL: "https://example.invalid/login"},
+		}),
+		"url": NewURLElicitation("?", "login", "https://example.invalid/login"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -133,7 +131,7 @@ func TestARequestAnswerCannotOvertakeItsScopedElicitationWrite(t *testing.T) {
 				ctx := withServingRequest(context.WithoutCancel(parent.ctx), parent)
 				elicited := make(chan error, 1)
 				go func() {
-					_, err := conn.CreateElicitation(ctx, &CreateElicitationParams{Message: "?", Mode: mode})
+					_, err := conn.CreateElicitation(ctx, params)
 					elicited <- err
 				}()
 				select {
@@ -159,7 +157,7 @@ func TestARequestAnswerCannotOvertakeItsScopedElicitationWrite(t *testing.T) {
 				if err := <-elicited; err != nil {
 					t.Fatal(err)
 				}
-				if _, err := conn.CreateElicitation(ctx, &CreateElicitationParams{Message: "?", Mode: mode}); err == nil {
+				if _, err := conn.CreateElicitation(ctx, params); err == nil {
 					t.Error("an answered request admitted another scoped elicitation")
 				}
 			})
@@ -352,7 +350,7 @@ func TestAURIErrorKeepsItsGeneratedPropertyPath(t *testing.T) {
 	_, err = json.Marshal(ElicitationURLMode{
 		ElicitationID: "e-1",
 		URL:           "/sign-in",
-		Value: &ElicitationURLModeSession{
+		Value: &ElicitationSessionScope{
 			SessionID: "s-1",
 		},
 	})

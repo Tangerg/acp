@@ -69,8 +69,6 @@ ElicitationContentValueString
 ElicitationContentValueStringArray
 ElicitationFormCapabilities
 ElicitationFormMode
-ElicitationFormModeRequest
-ElicitationFormModeSession
 ElicitationFormModeValue
 ElicitationID
 ElicitationPropertySchema
@@ -82,8 +80,6 @@ ElicitationSchemaTypeObject
 ElicitationSessionScope
 ElicitationURLCapabilities
 ElicitationURLMode
-ElicitationURLModeRequest
-ElicitationURLModeSession
 ElicitationURLModeValue
 EmbeddedResource
 EmbeddedResourceResource

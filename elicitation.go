@@ -90,23 +90,29 @@ func (e *ElicitationHandlers) unserved(stated ClientCapabilities) []string {
 	return unserved
 }
 
-// CreateElicitationParams is an elicitation without its scope, which the
-// operation supplies: a session handle elicits within its session, a connection
-// within the request it is serving.
+// CreateElicitationParams describes a form or URL interaction. Construct it with
+// [NewFormElicitation] or [NewURLElicitation]. It can be reused across sessions.
+// Sending its zero value returns an error.
 type CreateElicitationParams struct {
-	// Message is shown to the user.
 	Message string
-
-	// Mode is *[ElicitationFormMode] or *[ElicitationURLMode], with its Value
-	// left nil: the Value is the scope, and the operation sets it.
-	Mode CreateElicitationRequestValue
-
-	// ToolCallID is for session scope only, as an agent relaying an MCP server's
-	// elicitation during a tool call needs. [AgentConn.CreateElicitation] refuses
-	// it rather than dropping it.
+	// ToolCallID associates a session-scoped interaction with a tool call.
+	// [AgentConn.CreateElicitation] rejects it on a request-scoped interaction.
 	ToolCallID Opt[ToolCallID]
+	Meta       Opt[Meta]
 
-	Meta Opt[Meta]
+	mode CreateElicitationRequestValue
+}
+
+// NewFormElicitation takes a private copy of the requested form. Each send
+// binds it to the session or inbound request that issued the operation.
+func NewFormElicitation(message string, schema ElicitationSchema) *CreateElicitationParams {
+	return &CreateElicitationParams{Message: message, mode: &ElicitationFormMode{RequestedSchema: deepCopy(schema)}}
+}
+
+// NewURLElicitation prepares an out-of-band interaction. An accepted ID
+// belongs to its connection until completion or eviction at the configured limit.
+func NewURLElicitation(message string, id ElicitationID, url string) *CreateElicitationParams {
+	return &CreateElicitationParams{Message: message, mode: &ElicitationURLMode{ElicitationID: id, URL: url}}
 }
 
 // accepted reports an answer that consents to the elicitation, which for a URL
@@ -124,42 +130,12 @@ func (c *CreateElicitationResponse) acceptedAction() (*ElicitationAcceptAction, 
 	return action, accepted && action != nil
 }
 
-// An elicitationScope writes the operation's scope into a mode.
+// Both wire modes refer to the same two scope definitions in the schema.
 type elicitationScope interface {
-	apply(mode CreateElicitationRequestValue, params *CreateElicitationParams)
+	ElicitationFormModeValue
+	ElicitationURLModeValue
 }
 
-type sessionScope struct {
-	session SessionID
-}
-
-func (s sessionScope) apply(mode CreateElicitationRequestValue, params *CreateElicitationParams) {
-	scope := ElicitationSessionScope{SessionID: s.session, ToolCallID: params.ToolCallID}
-	switch mode := mode.(type) {
-	case *ElicitationFormMode:
-		mode.Value = &ElicitationFormModeSession{ElicitationSessionScope: scope}
-	case *ElicitationURLMode:
-		mode.Value = &ElicitationURLModeSession{ElicitationSessionScope: scope}
-	}
-}
-
-type requestScope struct {
-	request jsonrpc.ID
-}
-
-func (s requestScope) apply(mode CreateElicitationRequestValue, _ *CreateElicitationParams) {
-	scope := ElicitationRequestScope{RequestID: s.request}
-	switch mode := mode.(type) {
-	case *ElicitationFormMode:
-		mode.Value = &ElicitationFormModeRequest{ElicitationRequestScope: scope}
-	case *ElicitationURLMode:
-		mode.Value = &ElicitationURLModeRequest{ElicitationRequestScope: scope}
-	}
-}
-
-// createElicitation sends an elicitation in a scope. The mode is copied before
-// the scope is written into it, because it is the caller's: an agent eliciting
-// twice with one prepared schema would otherwise send the first call's scope.
 func (c *AgentConn) createElicitation(
 	ctx context.Context,
 	params *CreateElicitationParams,
@@ -169,22 +145,29 @@ func (c *AgentConn) createElicitation(
 	if params == nil {
 		params = new(CreateElicitationParams)
 	}
-	mode, err := checkedMode(params.Mode)
+	request := &CreateElicitationRequest{Message: params.Message, Meta: params.Meta}
+	switch mode := params.mode.(type) {
+	case *ElicitationURLMode:
+		page := *mode
+		page.Value = scope
+		request.Value = &page
+		return c.createURLElicitation(ctx, request, page.ElicitationID, parent)
+	case *ElicitationFormMode:
+		form := *mode
+		form.Value = scope
+		request.Value = &form
+		return c.createFormElicitation(ctx, request, form.RequestedSchema, parent)
+	default:
+		return nil, errors.New("acp: create a form or URL elicitation before sending it")
+	}
+}
+
+func (c *AgentConn) createFormElicitation(
+	ctx context.Context, request *CreateElicitationRequest, schema ElicitationSchema, parent *inboundRequest,
+) (*CreateElicitationResponse, error) {
+	form, err := newCompiledForm(schema)
 	if err != nil {
 		return nil, err
-	}
-	scoped := deepCopy(mode)
-	scope.apply(scoped, params)
-	var form *compiledForm
-	if formMode, isForm := scoped.(*ElicitationFormMode); isForm {
-		if form, err = newCompiledForm(formMode.RequestedSchema); err != nil {
-			return nil, err
-		}
-	}
-	request := &CreateElicitationRequest{Message: params.Message, Meta: params.Meta, Value: scoped}
-
-	if url, isURL := scoped.(*ElicitationURLMode); isURL {
-		return c.createURLElicitation(ctx, request, url.ElicitationID, parent)
 	}
 	call, err := c.sendElicitation(ctx, request, parent, nil, nil)
 	if err != nil {
@@ -251,39 +234,6 @@ func (c *AgentConn) sendElicitation(
 	return c.sendStandard(ctx, methodElicitationCreate, request, accept, abandon)
 }
 
-// checkedMode refuses what this side cannot send. The catch-all arm exists so a
-// mode this package does not know survives decoding; sending one would be a
-// discriminant this side made up.
-func checkedMode(mode CreateElicitationRequestValue) (CreateElicitationRequestValue, error) {
-	switch mode := mode.(type) {
-	case *ElicitationFormMode:
-		if mode == nil {
-			break
-		}
-		if mode.Value != nil {
-			return nil, errScopeIsTheOperations
-		}
-		return mode, nil
-	case *ElicitationURLMode:
-		if mode == nil {
-			break
-		}
-		if mode.Value != nil {
-			return nil, errScopeIsTheOperations
-		}
-		return mode, nil
-	case nil:
-	default:
-		return nil, fmt.Errorf("acp: CreateElicitationParams.Mode is %T, which is not a mode this package can "+
-			"send; use *ElicitationFormMode or *ElicitationURLMode", mode)
-	}
-	return nil, errors.New("acp: CreateElicitationParams.Mode is required")
-}
-
-var errScopeIsTheOperations = errors.New(
-	"acp: the Value of an elicitation mode is its scope, which the operation sets; leave it nil and choose " +
-		"the scope by calling AgentSession.CreateElicitation or AgentConn.CreateElicitation")
-
 // An elicitationMode is one of the two shapes a client can render, as the
 // parameter capability that advertises it.
 type elicitationMode struct {
@@ -311,9 +261,9 @@ func newElicitationMode(tag, leaf string, get func(ElicitationCapabilities) bool
 }
 
 var (
-	elicitationForm = newElicitationMode(elicitationFormModeTag, "elicitation.form",
+	elicitationForm = newElicitationMode(createElicitationRequestValueFormTag, "elicitation.form",
 		func(c ElicitationCapabilities) bool { return hasCapability(c.Form) })
-	elicitationURL = newElicitationMode(elicitationURLModeTag, "elicitation.url",
+	elicitationURL = newElicitationMode(createElicitationRequestValueURLTag, "elicitation.url",
 		func(c ElicitationCapabilities) bool { return hasCapability(c.URL) })
 )
 

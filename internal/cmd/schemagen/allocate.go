@@ -20,16 +20,6 @@ func (p *planner) allocate() error {
 		p.idents[name] = ident
 	}
 
-	// Count sole-payload uses before naming any arm: whether an arm can be its
-	// payload's own type depends on how many other arms want the same payload.
-	for _, name := range sortedKeys(p.doc.Defs) {
-		for _, arm := range p.doc.Defs[name].Arms() {
-			if payload := arm.armPayload(); payload != "" {
-				p.armPayloads[payload]++
-			}
-		}
-	}
-
 	for _, name := range sortedKeys(p.doc.Defs) {
 		if _, bound := p.manifest.Bindings[name]; bound {
 			continue
@@ -84,8 +74,14 @@ func (p *planner) visible(definition, ident string) string {
 
 func (p *planner) allocateObjectArms(name string, schema *Schema, arms []*Schema) error {
 	disc := discriminant(schema, arms)
+	// The Go type must identify a variant within this union. A different union
+	// can attach its own marker and discriminator to the same schema payload.
+	uses := make(map[string]int)
+	for _, arm := range arms {
+		uses[arm.armPayload()]++
+	}
 	for i, arm := range arms {
-		allocated, err := p.allocateArm(name, disc, i, arm)
+		allocated, err := p.allocateArm(name, disc, i, arm, uses[arm.armPayload()] == 1)
 		if err != nil {
 			return err
 		}
@@ -109,16 +105,16 @@ func valueArmName(arm *Schema) string {
 // allocateArm names one arm of an object union.
 //
 // The arm is its payload's own type when it has exactly one $ref payload, no
-// properties of its own besides the discriminant, and no other arm anywhere in
-// the schema shares that payload. Otherwise it needs a type of its own, named
+// properties of its own besides the discriminant, and no other arm in this
+// union shares that payload. Otherwise it needs a type of its own, named
 // after its discriminant value or its title. A discriminant is an identifier the
 // schema chose to tell this arm from its siblings, so it may stand alone; a title
 // is prose that promises nothing about being unique, so a name taken from one is
 // qualified by the union.
-func (p *planner) allocateArm(union, disc string, index int, arm *Schema) (allocatedArm, error) {
+func (p *planner) allocateArm(union, disc string, index int, arm *Schema, unique bool) (allocatedArm, error) {
 	owner := fmt.Sprintf("%s%s arm %d", definitionPointer, union, index)
 	payload := arm.armPayload()
-	if arm.Not == nil && payload != "" && p.armPayloads[payload] == 1 {
+	if arm.Not == nil && payload != "" && unique {
 		return allocatedArm{goType: p.goNames[payload], ident: p.idents[payload]}, nil
 	}
 

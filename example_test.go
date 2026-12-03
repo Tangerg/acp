@@ -588,7 +588,7 @@ func ExampleAgentSession_CreateElicitation() {
 				mode *acp.ElicitationFormMode,
 			) (*acp.CreateElicitationResponse, error) {
 				fmt.Println("asking:", request.Message)
-				if scope, ok := mode.Value.(*acp.ElicitationFormModeSession); ok {
+				if scope, ok := mode.Value.(*acp.ElicitationSessionScope); ok {
 					fmt.Println("within session:", scope.SessionID)
 				}
 				for name := range mode.RequestedSchema.Properties {
@@ -622,17 +622,12 @@ func ExampleAgentSession_CreateElicitation() {
 		) (*acp.PromptResponse, error) {
 			// No scope here: this session is the scope, and CreateElicitation fills
 			// it in. ToolCallID would tie it to one tool call within the session.
-			answer, elicitErr := session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-				Message: "which branch should I push to?",
-				Mode: &acp.ElicitationFormMode{
-					RequestedSchema: acp.ElicitationSchema{
-						Type: acp.ElicitationSchemaTypeObject,
-						Properties: map[string]acp.ElicitationPropertySchema{
-							"branch": &acp.StringPropertySchema{},
-						},
-					},
+			answer, elicitErr := session.CreateElicitation(ctx, acp.NewFormElicitation("which branch should I push to?", acp.ElicitationSchema{
+				Type: acp.ElicitationSchemaTypeObject,
+				Properties: map[string]acp.ElicitationPropertySchema{
+					"branch": &acp.StringPropertySchema{},
 				},
-			})
+			}))
 			if elicitErr != nil {
 				return nil, elicitErr
 			}

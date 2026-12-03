@@ -5,10 +5,7 @@ import (
 	"testing"
 )
 
-// The boundary clone.go depends on: everything deepCopy is applied to can be
-// copied. A union arm may carry unexported state and one deliberately does — the
-// elicitation scope naming a JSON-RPC request identifier — and copying that arm
-// panics, so what keeps this true is that nothing retained holds one.
+// Retained configuration and prepared form schemas must support deepCopy.
 //
 // It walks types rather than values because the failure is a type appearing in the
 // graph, not a value taking a path. It stops at deepCopier, which is where
@@ -20,15 +17,14 @@ import (
 // be shared and its handlers are functions whose identity is the point.
 func TestEverythingRetainedCanBeDeepCopied(t *testing.T) {
 	for name, root := range map[string]reflect.Type{
-		"Implementation":      reflect.TypeFor[Implementation](),
-		"Meta":                reflect.TypeFor[Meta](),
-		"ClientCapabilities":  reflect.TypeFor[ClientCapabilities](),
-		"AgentCapabilities":   reflect.TypeFor[AgentCapabilities](),
-		"Negotiated":          reflect.TypeFor[Negotiated](),
-		"AuthMethodAgent":     reflect.TypeFor[AuthMethodAgent](),
-		"AuthMethodTerminal":  reflect.TypeFor[AuthMethodTerminal](),
-		"ElicitationFormMode": reflect.TypeFor[ElicitationFormMode](),
-		"ElicitationURLMode":  reflect.TypeFor[ElicitationURLMode](),
+		"Implementation":     reflect.TypeFor[Implementation](),
+		"Meta":               reflect.TypeFor[Meta](),
+		"ClientCapabilities": reflect.TypeFor[ClientCapabilities](),
+		"AgentCapabilities":  reflect.TypeFor[AgentCapabilities](),
+		"Negotiated":         reflect.TypeFor[Negotiated](),
+		"AuthMethodAgent":    reflect.TypeFor[AuthMethodAgent](),
+		"AuthMethodTerminal": reflect.TypeFor[AuthMethodTerminal](),
+		"ElicitationSchema":  reflect.TypeFor[ElicitationSchema](),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if path := findUnexported(root, map[reflect.Type]bool{}, name); path != "" {
@@ -37,23 +33,6 @@ func TestEverythingRetainedCanBeDeepCopied(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The modes are roots because the operation copies one before writing the scope
-// into it, and their Value is an interface the walk stops at — so what keeps the
-// unexported arm out there is checkedMode, not the type graph
-// (TestASuppliedScopeIsRefused is that half). This is the other: the copier really
-// does refuse, which is what makes the walk worth running.
-func TestDeepCopyRefusesUnexportedState(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("deep-copying a value with unreachable state was allowed, so it would have " +
-				"been shared behind the caller's back")
-		}
-	}()
-	_ = deepCopy(CreateElicitationRequestValue(&ElicitationFormMode{
-		Value: &ElicitationFormModeRequest{},
-	}))
 }
 
 func findUnexported(typ reflect.Type, seen map[reflect.Type]bool, path string) string {

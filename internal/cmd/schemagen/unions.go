@@ -195,7 +195,7 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 			Tag: tag, GoType: allocated.goType, CatchAll: arm.Not != nil && arm.Properties[body.Discriminant] != nil, Untagged: arm.isUntagged(body.Discriminant),
 		}
 		if tag != "" {
-			planned.TagConst = unexport(allocated.ident) + "Tag"
+			planned.TagConst = unexport(def.Ident) + goName(tag) + "Tag"
 			if err := p.names.claim(planned.TagConst, fmt.Sprintf("%s%s arm %d tag", definitionPointer,
 				def.SchemaName, i)); err != nil {
 				return err

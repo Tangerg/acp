@@ -2114,11 +2114,11 @@ func (*EmbeddedResource) isContentBlock() {}
 
 // The type values of ContentBlock's arms.
 const (
-	textContentTag      = "text"
-	imageContentTag     = "image"
-	audioContentTag     = "audio"
-	resourceLinkTag     = "resource_link"
-	embeddedResourceTag = "resource"
+	contentBlockTextTag         = "text"
+	contentBlockImageTag        = "image"
+	contentBlockAudioTag        = "audio"
+	contentBlockResourceLinkTag = "resource_link"
+	contentBlockResourceTag     = "resource"
 )
 
 // marshalContentBlock writes the arm together with the discriminant the union owns.
@@ -2128,27 +2128,27 @@ func marshalContentBlock(value ContentBlock) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: ContentBlock holds a nil *TextContent arm")
 		}
-		return wire.TagObject("type", textContentTag, value)
+		return wire.TagObject("type", contentBlockTextTag, value)
 	case *ImageContent:
 		if value == nil {
 			return nil, errors.New("acp: ContentBlock holds a nil *ImageContent arm")
 		}
-		return wire.TagObject("type", imageContentTag, value)
+		return wire.TagObject("type", contentBlockImageTag, value)
 	case *AudioContent:
 		if value == nil {
 			return nil, errors.New("acp: ContentBlock holds a nil *AudioContent arm")
 		}
-		return wire.TagObject("type", audioContentTag, value)
+		return wire.TagObject("type", contentBlockAudioTag, value)
 	case *ResourceLink:
 		if value == nil {
 			return nil, errors.New("acp: ContentBlock holds a nil *ResourceLink arm")
 		}
-		return wire.TagObject("type", resourceLinkTag, value)
+		return wire.TagObject("type", contentBlockResourceLinkTag, value)
 	case *EmbeddedResource:
 		if value == nil {
 			return nil, errors.New("acp: ContentBlock holds a nil *EmbeddedResource arm")
 		}
-		return wire.TagObject("type", embeddedResourceTag, value)
+		return wire.TagObject("type", contentBlockResourceTag, value)
 	case nil:
 		return nil, errors.New("acp: ContentBlock is required and none was set")
 	default:
@@ -2168,31 +2168,31 @@ func unmarshalContentBlock(data json.RawMessage) (ContentBlock, error) {
 		return nil, wire.At("type", wire.ErrRequired)
 	}
 	switch tag {
-	case textContentTag:
+	case contentBlockTextTag:
 		value, err := wire.UnmarshalValue[TextContent](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case imageContentTag:
+	case contentBlockImageTag:
 		value, err := wire.UnmarshalValue[ImageContent](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case audioContentTag:
+	case contentBlockAudioTag:
 		value, err := wire.UnmarshalValue[AudioContent](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case resourceLinkTag:
+	case contentBlockResourceLinkTag:
 		value, err := wire.UnmarshalValue[ResourceLink](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case embeddedResourceTag:
+	case contentBlockResourceTag:
 		value, err := wire.UnmarshalValue[EmbeddedResource](data)
 		if err != nil {
 			return nil, err
@@ -2533,8 +2533,8 @@ func (*CreateElicitationRequestOther) isCreateElicitationRequestValue() {}
 
 // The mode values of CreateElicitationRequestValue's arms.
 const (
-	elicitationFormModeTag = "form"
-	elicitationURLModeTag  = "url"
+	createElicitationRequestValueFormTag = "form"
+	createElicitationRequestValueURLTag  = "url"
 )
 
 // marshalCreateElicitationRequestValue writes the arm together with the discriminant the union owns.
@@ -2544,12 +2544,12 @@ func marshalCreateElicitationRequestValue(value CreateElicitationRequestValue) (
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationRequestValue holds a nil *ElicitationFormMode arm")
 		}
-		return wire.TagObject("mode", elicitationFormModeTag, value)
+		return wire.TagObject("mode", createElicitationRequestValueFormTag, value)
 	case *ElicitationURLMode:
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationRequestValue holds a nil *ElicitationURLMode arm")
 		}
-		return wire.TagObject("mode", elicitationURLModeTag, value)
+		return wire.TagObject("mode", createElicitationRequestValueURLTag, value)
 	case *CreateElicitationRequestOther:
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationRequestValue holds a nil *CreateElicitationRequestOther arm")
@@ -2574,13 +2574,13 @@ func unmarshalCreateElicitationRequestValue(data json.RawMessage) (CreateElicita
 		return nil, wire.At("mode", wire.ErrRequired)
 	}
 	switch tag {
-	case elicitationFormModeTag:
+	case createElicitationRequestValueFormTag:
 		value, err := wire.UnmarshalValue[ElicitationFormMode](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case elicitationURLModeTag:
+	case createElicitationRequestValueURLTag:
 		value, err := wire.UnmarshalValue[ElicitationURLMode](data)
 		if err != nil {
 			return nil, err
@@ -2792,9 +2792,9 @@ func (*CreateElicitationResponseOther) isCreateElicitationResponseValue()   {}
 
 // The action values of CreateElicitationResponseValue's arms.
 const (
-	elicitationAcceptActionTag          = "accept"
-	createElicitationResponseDeclineTag = "decline"
-	createElicitationResponseCancelTag  = "cancel"
+	createElicitationResponseValueAcceptTag  = "accept"
+	createElicitationResponseValueDeclineTag = "decline"
+	createElicitationResponseValueCancelTag  = "cancel"
 )
 
 // marshalCreateElicitationResponseValue writes the arm together with the discriminant the union owns.
@@ -2804,17 +2804,17 @@ func marshalCreateElicitationResponseValue(value CreateElicitationResponseValue)
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationResponseValue holds a nil *ElicitationAcceptAction arm")
 		}
-		return wire.TagObject("action", elicitationAcceptActionTag, value)
+		return wire.TagObject("action", createElicitationResponseValueAcceptTag, value)
 	case *CreateElicitationResponseDecline:
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationResponseValue holds a nil *CreateElicitationResponseDecline arm")
 		}
-		return wire.TagObject("action", createElicitationResponseDeclineTag, value)
+		return wire.TagObject("action", createElicitationResponseValueDeclineTag, value)
 	case *CreateElicitationResponseCancel:
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationResponseValue holds a nil *CreateElicitationResponseCancel arm")
 		}
-		return wire.TagObject("action", createElicitationResponseCancelTag, value)
+		return wire.TagObject("action", createElicitationResponseValueCancelTag, value)
 	case *CreateElicitationResponseOther:
 		if value == nil {
 			return nil, errors.New("acp: CreateElicitationResponseValue holds a nil *CreateElicitationResponseOther arm")
@@ -2839,19 +2839,19 @@ func unmarshalCreateElicitationResponseValue(data json.RawMessage) (CreateElicit
 		return nil, wire.At("action", wire.ErrRequired)
 	}
 	switch tag {
-	case elicitationAcceptActionTag:
+	case createElicitationResponseValueAcceptTag:
 		value, err := wire.UnmarshalValue[ElicitationAcceptAction](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case createElicitationResponseDeclineTag:
+	case createElicitationResponseValueDeclineTag:
 		value, err := wire.UnmarshalValue[CreateElicitationResponseDecline](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case createElicitationResponseCancelTag:
+	case createElicitationResponseValueCancelTag:
 		value, err := wire.UnmarshalValue[CreateElicitationResponseCancel](data)
 		if err != nil {
 			return nil, err
@@ -3712,30 +3712,7 @@ func (x ElicitationFormMode) MarshalJSON() ([]byte, error) {
 	return writer.Bytes()
 }
 
-// ElicitationFormModeRequest — one arm of ElicitationFormModeValue.
-//
-// Tied to a specific JSON-RPC request outside of a session
-// (e.g., during auth/configuration phases before any session is started).
-//
-// It carries an ElicitationRequestScope and exists as a type of its own
-// because more than one arm of ElicitationFormModeValue carries one: the
-// discriminant is the only thing that tells them apart.
-type ElicitationFormModeRequest struct {
-	ElicitationRequestScope
-}
-
-// ElicitationFormModeSession — one arm of ElicitationFormModeValue.
-//
-// Tied to a session, optionally to a specific tool call within that session.
-//
-// It carries an ElicitationSessionScope and exists as a type of its own
-// because more than one arm of ElicitationFormModeValue carries one: the
-// discriminant is the only thing that tells them apart.
-type ElicitationFormModeSession struct {
-	ElicitationSessionScope
-}
-
-// An ElicitationFormModeValue is one of [*ElicitationFormModeSession] or [*ElicitationFormModeRequest].
+// An ElicitationFormModeValue is one of [*ElicitationSessionScope] or [*ElicitationRequestScope].
 //
 // Form-based elicitation mode where the client renders a form from the provided schema.
 //
@@ -3745,20 +3722,20 @@ type ElicitationFormModeValue interface {
 	isElicitationFormModeValue()
 }
 
-func (*ElicitationFormModeSession) isElicitationFormModeValue() {}
-func (*ElicitationFormModeRequest) isElicitationFormModeValue() {}
+func (*ElicitationSessionScope) isElicitationFormModeValue() {}
+func (*ElicitationRequestScope) isElicitationFormModeValue() {}
 
 // marshalElicitationFormModeValue writes the arm together with the discriminant the union owns.
 func marshalElicitationFormModeValue(value ElicitationFormModeValue) ([]byte, error) {
 	switch value := value.(type) {
-	case *ElicitationFormModeSession:
+	case *ElicitationSessionScope:
 		if value == nil {
-			return nil, errors.New("acp: ElicitationFormModeValue holds a nil *ElicitationFormModeSession arm")
+			return nil, errors.New("acp: ElicitationFormModeValue holds a nil *ElicitationSessionScope arm")
 		}
 		return json.Marshal(value)
-	case *ElicitationFormModeRequest:
+	case *ElicitationRequestScope:
 		if value == nil {
-			return nil, errors.New("acp: ElicitationFormModeValue holds a nil *ElicitationFormModeRequest arm")
+			return nil, errors.New("acp: ElicitationFormModeValue holds a nil *ElicitationRequestScope arm")
 		}
 		return json.Marshal(value)
 	case nil:
@@ -3775,11 +3752,11 @@ func unmarshalElicitationFormModeValue(data json.RawMessage) (ElicitationFormMod
 		return nil, objectErr
 	}
 
-	if value, err := wire.UnmarshalValue[ElicitationFormModeSession](data); err == nil {
+	if value, err := wire.UnmarshalValue[ElicitationSessionScope](data); err == nil {
 		return &value, nil
 	}
 
-	if value, err := wire.UnmarshalValue[ElicitationFormModeRequest](data); err == nil {
+	if value, err := wire.UnmarshalValue[ElicitationRequestScope](data); err == nil {
 		return &value, nil
 	}
 
@@ -3822,11 +3799,11 @@ func (*ElicitationPropertySchemaOther) isElicitationPropertySchema() {}
 
 // The type values of ElicitationPropertySchema's arms.
 const (
-	stringPropertySchemaTag      = "string"
-	numberPropertySchemaTag      = "number"
-	integerPropertySchemaTag     = "integer"
-	booleanPropertySchemaTag     = "boolean"
-	multiSelectPropertySchemaTag = "array"
+	elicitationPropertySchemaStringTag  = "string"
+	elicitationPropertySchemaNumberTag  = "number"
+	elicitationPropertySchemaIntegerTag = "integer"
+	elicitationPropertySchemaBooleanTag = "boolean"
+	elicitationPropertySchemaArrayTag   = "array"
 )
 
 // marshalElicitationPropertySchema writes the arm together with the discriminant the union owns.
@@ -3836,27 +3813,27 @@ func marshalElicitationPropertySchema(value ElicitationPropertySchema) ([]byte, 
 		if value == nil {
 			return nil, errors.New("acp: ElicitationPropertySchema holds a nil *StringPropertySchema arm")
 		}
-		return wire.TagObject("type", stringPropertySchemaTag, value)
+		return wire.TagObject("type", elicitationPropertySchemaStringTag, value)
 	case *NumberPropertySchema:
 		if value == nil {
 			return nil, errors.New("acp: ElicitationPropertySchema holds a nil *NumberPropertySchema arm")
 		}
-		return wire.TagObject("type", numberPropertySchemaTag, value)
+		return wire.TagObject("type", elicitationPropertySchemaNumberTag, value)
 	case *IntegerPropertySchema:
 		if value == nil {
 			return nil, errors.New("acp: ElicitationPropertySchema holds a nil *IntegerPropertySchema arm")
 		}
-		return wire.TagObject("type", integerPropertySchemaTag, value)
+		return wire.TagObject("type", elicitationPropertySchemaIntegerTag, value)
 	case *BooleanPropertySchema:
 		if value == nil {
 			return nil, errors.New("acp: ElicitationPropertySchema holds a nil *BooleanPropertySchema arm")
 		}
-		return wire.TagObject("type", booleanPropertySchemaTag, value)
+		return wire.TagObject("type", elicitationPropertySchemaBooleanTag, value)
 	case *MultiSelectPropertySchema:
 		if value == nil {
 			return nil, errors.New("acp: ElicitationPropertySchema holds a nil *MultiSelectPropertySchema arm")
 		}
-		return wire.TagObject("type", multiSelectPropertySchemaTag, value)
+		return wire.TagObject("type", elicitationPropertySchemaArrayTag, value)
 	case *ElicitationPropertySchemaOther:
 		if value == nil {
 			return nil, errors.New("acp: ElicitationPropertySchema holds a nil *ElicitationPropertySchemaOther arm")
@@ -3881,31 +3858,31 @@ func unmarshalElicitationPropertySchema(data json.RawMessage) (ElicitationProper
 		return nil, wire.At("type", wire.ErrRequired)
 	}
 	switch tag {
-	case stringPropertySchemaTag:
+	case elicitationPropertySchemaStringTag:
 		value, err := wire.UnmarshalValue[StringPropertySchema](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case numberPropertySchemaTag:
+	case elicitationPropertySchemaNumberTag:
 		value, err := wire.UnmarshalValue[NumberPropertySchema](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case integerPropertySchemaTag:
+	case elicitationPropertySchemaIntegerTag:
 		value, err := wire.UnmarshalValue[IntegerPropertySchema](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case booleanPropertySchemaTag:
+	case elicitationPropertySchemaBooleanTag:
 		value, err := wire.UnmarshalValue[BooleanPropertySchema](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case multiSelectPropertySchemaTag:
+	case elicitationPropertySchemaArrayTag:
 		value, err := wire.UnmarshalValue[MultiSelectPropertySchema](data)
 		if err != nil {
 			return nil, err
@@ -4381,30 +4358,7 @@ func (x ElicitationURLMode) MarshalJSON() ([]byte, error) {
 	return writer.Bytes()
 }
 
-// ElicitationURLModeRequest — one arm of ElicitationURLModeValue.
-//
-// Tied to a specific JSON-RPC request outside of a session
-// (e.g., during auth/configuration phases before any session is started).
-//
-// It carries an ElicitationRequestScope and exists as a type of its own
-// because more than one arm of ElicitationURLModeValue carries one: the
-// discriminant is the only thing that tells them apart.
-type ElicitationURLModeRequest struct {
-	ElicitationRequestScope
-}
-
-// ElicitationURLModeSession — one arm of ElicitationURLModeValue.
-//
-// Tied to a session, optionally to a specific tool call within that session.
-//
-// It carries an ElicitationSessionScope and exists as a type of its own
-// because more than one arm of ElicitationURLModeValue carries one: the
-// discriminant is the only thing that tells them apart.
-type ElicitationURLModeSession struct {
-	ElicitationSessionScope
-}
-
-// An ElicitationURLModeValue is one of [*ElicitationURLModeSession] or [*ElicitationURLModeRequest].
+// An ElicitationURLModeValue is one of [*ElicitationSessionScope] or [*ElicitationRequestScope].
 //
 // URL-based elicitation mode where the client directs the user to a URL.
 //
@@ -4414,20 +4368,20 @@ type ElicitationURLModeValue interface {
 	isElicitationURLModeValue()
 }
 
-func (*ElicitationURLModeSession) isElicitationURLModeValue() {}
-func (*ElicitationURLModeRequest) isElicitationURLModeValue() {}
+func (*ElicitationSessionScope) isElicitationURLModeValue() {}
+func (*ElicitationRequestScope) isElicitationURLModeValue() {}
 
 // marshalElicitationURLModeValue writes the arm together with the discriminant the union owns.
 func marshalElicitationURLModeValue(value ElicitationURLModeValue) ([]byte, error) {
 	switch value := value.(type) {
-	case *ElicitationURLModeSession:
+	case *ElicitationSessionScope:
 		if value == nil {
-			return nil, errors.New("acp: ElicitationURLModeValue holds a nil *ElicitationURLModeSession arm")
+			return nil, errors.New("acp: ElicitationURLModeValue holds a nil *ElicitationSessionScope arm")
 		}
 		return json.Marshal(value)
-	case *ElicitationURLModeRequest:
+	case *ElicitationRequestScope:
 		if value == nil {
-			return nil, errors.New("acp: ElicitationURLModeValue holds a nil *ElicitationURLModeRequest arm")
+			return nil, errors.New("acp: ElicitationURLModeValue holds a nil *ElicitationRequestScope arm")
 		}
 		return json.Marshal(value)
 	case nil:
@@ -4444,11 +4398,11 @@ func unmarshalElicitationURLModeValue(data json.RawMessage) (ElicitationURLModeV
 		return nil, objectErr
 	}
 
-	if value, err := wire.UnmarshalValue[ElicitationURLModeSession](data); err == nil {
+	if value, err := wire.UnmarshalValue[ElicitationSessionScope](data); err == nil {
 		return &value, nil
 	}
 
-	if value, err := wire.UnmarshalValue[ElicitationURLModeRequest](data); err == nil {
+	if value, err := wire.UnmarshalValue[ElicitationRequestScope](data); err == nil {
 		return &value, nil
 	}
 
@@ -5293,12 +5247,12 @@ func (*IdleStateUpdateNone) isIdleStateUpdateValue()            {}
 
 // The stopReason values of IdleStateUpdateValue's arms.
 const (
-	idleStateUpdateEndTurnTag         = "end_turn"
-	idleStateUpdateMaxTokensTag       = "max_tokens"
-	idleStateUpdateMaxTurnRequestsTag = "max_turn_requests"
-	idleStateUpdateRefusalTag         = "refusal"
-	idleStateUpdateCancelledTag       = "cancelled"
-	errorStopReasonTag                = "error"
+	idleStateUpdateValueEndTurnTag         = "end_turn"
+	idleStateUpdateValueMaxTokensTag       = "max_tokens"
+	idleStateUpdateValueMaxTurnRequestsTag = "max_turn_requests"
+	idleStateUpdateValueRefusalTag         = "refusal"
+	idleStateUpdateValueCancelledTag       = "cancelled"
+	idleStateUpdateValueErrorTag           = "error"
 )
 
 // marshalIdleStateUpdateValue writes the arm together with the discriminant the union owns.
@@ -5308,32 +5262,32 @@ func marshalIdleStateUpdateValue(value IdleStateUpdateValue) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *IdleStateUpdateEndTurn arm")
 		}
-		return wire.TagObject("stopReason", idleStateUpdateEndTurnTag, value)
+		return wire.TagObject("stopReason", idleStateUpdateValueEndTurnTag, value)
 	case *IdleStateUpdateMaxTokens:
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *IdleStateUpdateMaxTokens arm")
 		}
-		return wire.TagObject("stopReason", idleStateUpdateMaxTokensTag, value)
+		return wire.TagObject("stopReason", idleStateUpdateValueMaxTokensTag, value)
 	case *IdleStateUpdateMaxTurnRequests:
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *IdleStateUpdateMaxTurnRequests arm")
 		}
-		return wire.TagObject("stopReason", idleStateUpdateMaxTurnRequestsTag, value)
+		return wire.TagObject("stopReason", idleStateUpdateValueMaxTurnRequestsTag, value)
 	case *IdleStateUpdateRefusal:
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *IdleStateUpdateRefusal arm")
 		}
-		return wire.TagObject("stopReason", idleStateUpdateRefusalTag, value)
+		return wire.TagObject("stopReason", idleStateUpdateValueRefusalTag, value)
 	case *IdleStateUpdateCancelled:
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *IdleStateUpdateCancelled arm")
 		}
-		return wire.TagObject("stopReason", idleStateUpdateCancelledTag, value)
+		return wire.TagObject("stopReason", idleStateUpdateValueCancelledTag, value)
 	case *ErrorStopReason:
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *ErrorStopReason arm")
 		}
-		return wire.TagObject("stopReason", errorStopReasonTag, value)
+		return wire.TagObject("stopReason", idleStateUpdateValueErrorTag, value)
 	case *IdleStateUpdateOther:
 		if value == nil {
 			return nil, errors.New("acp: IdleStateUpdateValue holds a nil *IdleStateUpdateOther arm")
@@ -5367,37 +5321,37 @@ func unmarshalIdleStateUpdateValue(data json.RawMessage) (IdleStateUpdateValue, 
 		return &value, nil
 	}
 	switch tag {
-	case idleStateUpdateEndTurnTag:
+	case idleStateUpdateValueEndTurnTag:
 		value, err := wire.UnmarshalValue[IdleStateUpdateEndTurn](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case idleStateUpdateMaxTokensTag:
+	case idleStateUpdateValueMaxTokensTag:
 		value, err := wire.UnmarshalValue[IdleStateUpdateMaxTokens](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case idleStateUpdateMaxTurnRequestsTag:
+	case idleStateUpdateValueMaxTurnRequestsTag:
 		value, err := wire.UnmarshalValue[IdleStateUpdateMaxTurnRequests](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case idleStateUpdateRefusalTag:
+	case idleStateUpdateValueRefusalTag:
 		value, err := wire.UnmarshalValue[IdleStateUpdateRefusal](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case idleStateUpdateCancelledTag:
+	case idleStateUpdateValueCancelledTag:
 		value, err := wire.UnmarshalValue[IdleStateUpdateCancelled](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case errorStopReasonTag:
+	case idleStateUpdateValueErrorTag:
 		value, err := wire.UnmarshalValue[ErrorStopReason](data)
 		if err != nil {
 			return nil, err
@@ -6998,7 +6952,7 @@ func (*TitledMultiSelectItems) isMultiSelectItems() {}
 
 // The type values of MultiSelectItems's arms.
 const (
-	stringMultiSelectItemsTag = "string"
+	multiSelectItemsStringTag = "string"
 )
 
 // marshalMultiSelectItems writes the arm together with the discriminant the union owns.
@@ -7008,7 +6962,7 @@ func marshalMultiSelectItems(value MultiSelectItems) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: MultiSelectItems holds a nil *StringMultiSelectItems arm")
 		}
-		return wire.TagObject("type", stringMultiSelectItemsTag, value)
+		return wire.TagObject("type", multiSelectItemsStringTag, value)
 	case *MultiSelectItemsOther:
 		if value == nil {
 			return nil, errors.New("acp: MultiSelectItems holds a nil *MultiSelectItemsOther arm")
@@ -7034,7 +6988,7 @@ func unmarshalMultiSelectItems(data json.RawMessage) (MultiSelectItems, error) {
 	}
 	tag, hasTag := wire.Tag(object, "type")
 
-	if hasTag && tag == stringMultiSelectItemsTag {
+	if hasTag && tag == multiSelectItemsStringTag {
 		if value, err := wire.UnmarshalValue[StringMultiSelectItems](data); err == nil {
 			return &value, nil
 		}
@@ -8489,8 +8443,8 @@ func (*PlanMarkdown) isPlanUpdateContent() {}
 
 // The type values of PlanUpdateContent's arms.
 const (
-	planItemsTag    = "items"
-	planMarkdownTag = "markdown"
+	planUpdateContentItemsTag    = "items"
+	planUpdateContentMarkdownTag = "markdown"
 )
 
 // marshalPlanUpdateContent writes the arm together with the discriminant the union owns.
@@ -8500,12 +8454,12 @@ func marshalPlanUpdateContent(value PlanUpdateContent) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: PlanUpdateContent holds a nil *PlanItems arm")
 		}
-		return wire.TagObject("type", planItemsTag, value)
+		return wire.TagObject("type", planUpdateContentItemsTag, value)
 	case *PlanMarkdown:
 		if value == nil {
 			return nil, errors.New("acp: PlanUpdateContent holds a nil *PlanMarkdown arm")
 		}
-		return wire.TagObject("type", planMarkdownTag, value)
+		return wire.TagObject("type", planUpdateContentMarkdownTag, value)
 	case nil:
 		return nil, errors.New("acp: PlanUpdateContent is required and none was set")
 	default:
@@ -8525,13 +8479,13 @@ func unmarshalPlanUpdateContent(data json.RawMessage) (PlanUpdateContent, error)
 		return nil, wire.At("type", wire.ErrRequired)
 	}
 	switch tag {
-	case planItemsTag:
+	case planUpdateContentItemsTag:
 		value, err := wire.UnmarshalValue[PlanItems](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case planMarkdownTag:
+	case planUpdateContentMarkdownTag:
 		value, err := wire.UnmarshalValue[PlanMarkdown](data)
 		if err != nil {
 			return nil, err
@@ -9164,7 +9118,7 @@ func (*SelectedPermissionOutcome) isRequestPermissionOutcome()         {}
 // The outcome values of RequestPermissionOutcome's arms.
 const (
 	requestPermissionOutcomeCancelledTag = "cancelled"
-	selectedPermissionOutcomeTag         = "selected"
+	requestPermissionOutcomeSelectedTag  = "selected"
 )
 
 // marshalRequestPermissionOutcome writes the arm together with the discriminant the union owns.
@@ -9179,7 +9133,7 @@ func marshalRequestPermissionOutcome(value RequestPermissionOutcome) ([]byte, er
 		if value == nil {
 			return nil, errors.New("acp: RequestPermissionOutcome holds a nil *SelectedPermissionOutcome arm")
 		}
-		return wire.TagObject("outcome", selectedPermissionOutcomeTag, value)
+		return wire.TagObject("outcome", requestPermissionOutcomeSelectedTag, value)
 	case nil:
 		return nil, errors.New("acp: RequestPermissionOutcome is required and none was set")
 	default:
@@ -9205,7 +9159,7 @@ func unmarshalRequestPermissionOutcome(data json.RawMessage) (RequestPermissionO
 			return nil, err
 		}
 		return &value, nil
-	case selectedPermissionOutcomeTag:
+	case requestPermissionOutcomeSelectedTag:
 		value, err := wire.UnmarshalValue[SelectedPermissionOutcome](data)
 		if err != nil {
 			return nil, err
@@ -10459,8 +10413,8 @@ func (*SessionConfigBoolean) isSessionConfigOptionValue() {}
 
 // The type values of SessionConfigOptionValue's arms.
 const (
-	sessionConfigSelectTag  = "select"
-	sessionConfigBooleanTag = "boolean"
+	sessionConfigOptionValueSelectTag  = "select"
+	sessionConfigOptionValueBooleanTag = "boolean"
 )
 
 // marshalSessionConfigOptionValue writes the arm together with the discriminant the union owns.
@@ -10470,12 +10424,12 @@ func marshalSessionConfigOptionValue(value SessionConfigOptionValue) ([]byte, er
 		if value == nil {
 			return nil, errors.New("acp: SessionConfigOptionValue holds a nil *SessionConfigSelect arm")
 		}
-		return wire.TagObject("type", sessionConfigSelectTag, value)
+		return wire.TagObject("type", sessionConfigOptionValueSelectTag, value)
 	case *SessionConfigBoolean:
 		if value == nil {
 			return nil, errors.New("acp: SessionConfigOptionValue holds a nil *SessionConfigBoolean arm")
 		}
-		return wire.TagObject("type", sessionConfigBooleanTag, value)
+		return wire.TagObject("type", sessionConfigOptionValueBooleanTag, value)
 	case nil:
 		return nil, errors.New("acp: SessionConfigOptionValue is required and none was set")
 	default:
@@ -10495,13 +10449,13 @@ func unmarshalSessionConfigOptionValue(data json.RawMessage) (SessionConfigOptio
 		return nil, wire.At("type", wire.ErrRequired)
 	}
 	switch tag {
-	case sessionConfigSelectTag:
+	case sessionConfigOptionValueSelectTag:
 		value, err := wire.UnmarshalValue[SessionConfigSelect](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case sessionConfigBooleanTag:
+	case sessionConfigOptionValueBooleanTag:
 		value, err := wire.UnmarshalValue[SessionConfigBoolean](data)
 		if err != nil {
 			return nil, err
@@ -11924,25 +11878,25 @@ func (*SessionMessageChunk) isSessionUpdate()     {}
 
 // The sessionUpdate values of SessionUpdate's arms.
 const (
-	userMessageChunkTag        = "user_message_chunk"
-	agentMessageChunkTag       = "agent_message_chunk"
-	agentThoughtChunkTag       = "agent_thought_chunk"
-	toolCallTag                = "tool_call"
-	toolCallUpdateTag          = "tool_call_update"
-	planTag                    = "plan"
-	planUpdateTag              = "plan_update"
-	planRemovedTag             = "plan_removed"
-	availableCommandsUpdateTag = "available_commands_update"
-	currentModeUpdateTag       = "current_mode_update"
-	configOptionUpdateTag      = "config_option_update"
-	sessionInfoUpdateTag       = "session_info_update"
-	usageUpdateTag             = "usage_update"
-	noticeTag                  = "notice"
-	compactionUpdateTag        = "compaction_update"
-	compactionSummaryChunkTag  = "compaction_summary_chunk"
-	subagentUpdateTag          = "subagent_update"
-	sessionMessageTag          = "session_message"
-	sessionMessageChunkTag     = "session_message_chunk"
+	sessionUpdateUserMessageChunkTag        = "user_message_chunk"
+	sessionUpdateAgentMessageChunkTag       = "agent_message_chunk"
+	sessionUpdateAgentThoughtChunkTag       = "agent_thought_chunk"
+	sessionUpdateToolCallTag                = "tool_call"
+	sessionUpdateToolCallUpdateTag          = "tool_call_update"
+	sessionUpdatePlanTag                    = "plan"
+	sessionUpdatePlanUpdateTag              = "plan_update"
+	sessionUpdatePlanRemovedTag             = "plan_removed"
+	sessionUpdateAvailableCommandsUpdateTag = "available_commands_update"
+	sessionUpdateCurrentModeUpdateTag       = "current_mode_update"
+	sessionUpdateConfigOptionUpdateTag      = "config_option_update"
+	sessionUpdateSessionInfoUpdateTag       = "session_info_update"
+	sessionUpdateUsageUpdateTag             = "usage_update"
+	sessionUpdateNoticeTag                  = "notice"
+	sessionUpdateCompactionUpdateTag        = "compaction_update"
+	sessionUpdateCompactionSummaryChunkTag  = "compaction_summary_chunk"
+	sessionUpdateSubagentUpdateTag          = "subagent_update"
+	sessionUpdateSessionMessageTag          = "session_message"
+	sessionUpdateSessionMessageChunkTag     = "session_message_chunk"
 )
 
 // marshalSessionUpdate writes the arm together with the discriminant the union owns.
@@ -11952,97 +11906,97 @@ func marshalSessionUpdate(value SessionUpdate) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *UserMessageChunk arm")
 		}
-		return wire.TagObject("sessionUpdate", userMessageChunkTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateUserMessageChunkTag, value)
 	case *AgentMessageChunk:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *AgentMessageChunk arm")
 		}
-		return wire.TagObject("sessionUpdate", agentMessageChunkTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateAgentMessageChunkTag, value)
 	case *AgentThoughtChunk:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *AgentThoughtChunk arm")
 		}
-		return wire.TagObject("sessionUpdate", agentThoughtChunkTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateAgentThoughtChunkTag, value)
 	case *ToolCall:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *ToolCall arm")
 		}
-		return wire.TagObject("sessionUpdate", toolCallTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateToolCallTag, value)
 	case *ToolCallUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *ToolCallUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", toolCallUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateToolCallUpdateTag, value)
 	case *Plan:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *Plan arm")
 		}
-		return wire.TagObject("sessionUpdate", planTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdatePlanTag, value)
 	case *PlanUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *PlanUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", planUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdatePlanUpdateTag, value)
 	case *PlanRemoved:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *PlanRemoved arm")
 		}
-		return wire.TagObject("sessionUpdate", planRemovedTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdatePlanRemovedTag, value)
 	case *AvailableCommandsUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *AvailableCommandsUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", availableCommandsUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateAvailableCommandsUpdateTag, value)
 	case *CurrentModeUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *CurrentModeUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", currentModeUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateCurrentModeUpdateTag, value)
 	case *ConfigOptionUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *ConfigOptionUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", configOptionUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateConfigOptionUpdateTag, value)
 	case *SessionInfoUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *SessionInfoUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", sessionInfoUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateSessionInfoUpdateTag, value)
 	case *UsageUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *UsageUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", usageUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateUsageUpdateTag, value)
 	case *Notice:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *Notice arm")
 		}
-		return wire.TagObject("sessionUpdate", noticeTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateNoticeTag, value)
 	case *CompactionUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *CompactionUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", compactionUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateCompactionUpdateTag, value)
 	case *CompactionSummaryChunk:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *CompactionSummaryChunk arm")
 		}
-		return wire.TagObject("sessionUpdate", compactionSummaryChunkTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateCompactionSummaryChunkTag, value)
 	case *SubagentUpdate:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *SubagentUpdate arm")
 		}
-		return wire.TagObject("sessionUpdate", subagentUpdateTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateSubagentUpdateTag, value)
 	case *SessionMessage:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *SessionMessage arm")
 		}
-		return wire.TagObject("sessionUpdate", sessionMessageTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateSessionMessageTag, value)
 	case *SessionMessageChunk:
 		if value == nil {
 			return nil, errors.New("acp: SessionUpdate holds a nil *SessionMessageChunk arm")
 		}
-		return wire.TagObject("sessionUpdate", sessionMessageChunkTag, value)
+		return wire.TagObject("sessionUpdate", sessionUpdateSessionMessageChunkTag, value)
 	case nil:
 		return nil, errors.New("acp: SessionUpdate is required and none was set")
 	default:
@@ -12062,115 +12016,115 @@ func unmarshalSessionUpdate(data json.RawMessage) (SessionUpdate, error) {
 		return nil, wire.At("sessionUpdate", wire.ErrRequired)
 	}
 	switch tag {
-	case userMessageChunkTag:
+	case sessionUpdateUserMessageChunkTag:
 		value, err := wire.UnmarshalValue[UserMessageChunk](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case agentMessageChunkTag:
+	case sessionUpdateAgentMessageChunkTag:
 		value, err := wire.UnmarshalValue[AgentMessageChunk](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case agentThoughtChunkTag:
+	case sessionUpdateAgentThoughtChunkTag:
 		value, err := wire.UnmarshalValue[AgentThoughtChunk](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case toolCallTag:
+	case sessionUpdateToolCallTag:
 		value, err := wire.UnmarshalValue[ToolCall](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case toolCallUpdateTag:
+	case sessionUpdateToolCallUpdateTag:
 		value, err := wire.UnmarshalValue[ToolCallUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case planTag:
+	case sessionUpdatePlanTag:
 		value, err := wire.UnmarshalValue[Plan](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case planUpdateTag:
+	case sessionUpdatePlanUpdateTag:
 		value, err := wire.UnmarshalValue[PlanUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case planRemovedTag:
+	case sessionUpdatePlanRemovedTag:
 		value, err := wire.UnmarshalValue[PlanRemoved](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case availableCommandsUpdateTag:
+	case sessionUpdateAvailableCommandsUpdateTag:
 		value, err := wire.UnmarshalValue[AvailableCommandsUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case currentModeUpdateTag:
+	case sessionUpdateCurrentModeUpdateTag:
 		value, err := wire.UnmarshalValue[CurrentModeUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case configOptionUpdateTag:
+	case sessionUpdateConfigOptionUpdateTag:
 		value, err := wire.UnmarshalValue[ConfigOptionUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case sessionInfoUpdateTag:
+	case sessionUpdateSessionInfoUpdateTag:
 		value, err := wire.UnmarshalValue[SessionInfoUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case usageUpdateTag:
+	case sessionUpdateUsageUpdateTag:
 		value, err := wire.UnmarshalValue[UsageUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case noticeTag:
+	case sessionUpdateNoticeTag:
 		value, err := wire.UnmarshalValue[Notice](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case compactionUpdateTag:
+	case sessionUpdateCompactionUpdateTag:
 		value, err := wire.UnmarshalValue[CompactionUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case compactionSummaryChunkTag:
+	case sessionUpdateCompactionSummaryChunkTag:
 		value, err := wire.UnmarshalValue[CompactionSummaryChunk](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case subagentUpdateTag:
+	case sessionUpdateSubagentUpdateTag:
 		value, err := wire.UnmarshalValue[SubagentUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case sessionMessageTag:
+	case sessionUpdateSessionMessageTag:
 		value, err := wire.UnmarshalValue[SessionMessage](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case sessionMessageChunkTag:
+	case sessionUpdateSessionMessageChunkTag:
 		value, err := wire.UnmarshalValue[SessionMessageChunk](data)
 		if err != nil {
 			return nil, err
@@ -12382,7 +12336,7 @@ func (*SetSessionConfigOptionRequestValueID) isSetSessionConfigOptionRequestValu
 
 // The type values of SetSessionConfigOptionRequestValue's arms.
 const (
-	setSessionConfigOptionRequestBooleanTag = "boolean"
+	setSessionConfigOptionRequestValueBooleanTag = "boolean"
 )
 
 // marshalSetSessionConfigOptionRequestValue writes the arm together with the discriminant the union owns.
@@ -12392,7 +12346,7 @@ func marshalSetSessionConfigOptionRequestValue(value SetSessionConfigOptionReque
 		if value == nil {
 			return nil, errors.New("acp: SetSessionConfigOptionRequestValue holds a nil *SetSessionConfigOptionRequestBoolean arm")
 		}
-		return wire.TagObject("type", setSessionConfigOptionRequestBooleanTag, value)
+		return wire.TagObject("type", setSessionConfigOptionRequestValueBooleanTag, value)
 	case *SetSessionConfigOptionRequestValueID:
 		if value == nil {
 			return nil, errors.New("acp: SetSessionConfigOptionRequestValue holds a nil *SetSessionConfigOptionRequestValueID arm")
@@ -12413,7 +12367,7 @@ func unmarshalSetSessionConfigOptionRequestValue(data json.RawMessage) (SetSessi
 	}
 	tag, hasTag := wire.Tag(object, "type")
 
-	if hasTag && tag == setSessionConfigOptionRequestBooleanTag {
+	if hasTag && tag == setSessionConfigOptionRequestValueBooleanTag {
 		if value, err := wire.UnmarshalValue[SetSessionConfigOptionRequestBoolean](data); err == nil {
 			return &value, nil
 		}
@@ -12683,10 +12637,10 @@ func (*StateUpdateOther) isStateUpdate()          {}
 
 // The state values of StateUpdate's arms.
 const (
-	runningStateUpdateTag        = "running"
-	idleStateUpdateTag           = "idle"
-	requiresActionStateUpdateTag = "requires_action"
-	unknownStateUpdateTag        = "unknown"
+	stateUpdateRunningTag        = "running"
+	stateUpdateIdleTag           = "idle"
+	stateUpdateRequiresActionTag = "requires_action"
+	stateUpdateUnknownTag        = "unknown"
 )
 
 // marshalStateUpdate writes the arm together with the discriminant the union owns.
@@ -12696,22 +12650,22 @@ func marshalStateUpdate(value StateUpdate) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: StateUpdate holds a nil *RunningStateUpdate arm")
 		}
-		return wire.TagObject("state", runningStateUpdateTag, value)
+		return wire.TagObject("state", stateUpdateRunningTag, value)
 	case *IdleStateUpdate:
 		if value == nil {
 			return nil, errors.New("acp: StateUpdate holds a nil *IdleStateUpdate arm")
 		}
-		return wire.TagObject("state", idleStateUpdateTag, value)
+		return wire.TagObject("state", stateUpdateIdleTag, value)
 	case *RequiresActionStateUpdate:
 		if value == nil {
 			return nil, errors.New("acp: StateUpdate holds a nil *RequiresActionStateUpdate arm")
 		}
-		return wire.TagObject("state", requiresActionStateUpdateTag, value)
+		return wire.TagObject("state", stateUpdateRequiresActionTag, value)
 	case *UnknownStateUpdate:
 		if value == nil {
 			return nil, errors.New("acp: StateUpdate holds a nil *UnknownStateUpdate arm")
 		}
-		return wire.TagObject("state", unknownStateUpdateTag, value)
+		return wire.TagObject("state", stateUpdateUnknownTag, value)
 	case *StateUpdateOther:
 		if value == nil {
 			return nil, errors.New("acp: StateUpdate holds a nil *StateUpdateOther arm")
@@ -12736,25 +12690,25 @@ func unmarshalStateUpdate(data json.RawMessage) (StateUpdate, error) {
 		return nil, wire.At("state", wire.ErrRequired)
 	}
 	switch tag {
-	case runningStateUpdateTag:
+	case stateUpdateRunningTag:
 		value, err := wire.UnmarshalValue[RunningStateUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case idleStateUpdateTag:
+	case stateUpdateIdleTag:
 		value, err := wire.UnmarshalValue[IdleStateUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case requiresActionStateUpdateTag:
+	case stateUpdateRequiresActionTag:
 		value, err := wire.UnmarshalValue[RequiresActionStateUpdate](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case unknownStateUpdateTag:
+	case stateUpdateUnknownTag:
 		value, err := wire.UnmarshalValue[UnknownStateUpdate](data)
 		if err != nil {
 			return nil, err
@@ -14377,10 +14331,10 @@ func (*SessionReference) isToolCallContent() {}
 
 // The type values of ToolCallContent's arms.
 const (
-	contentTag          = "content"
-	diffTag             = "diff"
-	terminalTag         = "terminal"
-	sessionReferenceTag = "session"
+	toolCallContentContentTag  = "content"
+	toolCallContentDiffTag     = "diff"
+	toolCallContentTerminalTag = "terminal"
+	toolCallContentSessionTag  = "session"
 )
 
 // marshalToolCallContent writes the arm together with the discriminant the union owns.
@@ -14390,22 +14344,22 @@ func marshalToolCallContent(value ToolCallContent) ([]byte, error) {
 		if value == nil {
 			return nil, errors.New("acp: ToolCallContent holds a nil *Content arm")
 		}
-		return wire.TagObject("type", contentTag, value)
+		return wire.TagObject("type", toolCallContentContentTag, value)
 	case *Diff:
 		if value == nil {
 			return nil, errors.New("acp: ToolCallContent holds a nil *Diff arm")
 		}
-		return wire.TagObject("type", diffTag, value)
+		return wire.TagObject("type", toolCallContentDiffTag, value)
 	case *Terminal:
 		if value == nil {
 			return nil, errors.New("acp: ToolCallContent holds a nil *Terminal arm")
 		}
-		return wire.TagObject("type", terminalTag, value)
+		return wire.TagObject("type", toolCallContentTerminalTag, value)
 	case *SessionReference:
 		if value == nil {
 			return nil, errors.New("acp: ToolCallContent holds a nil *SessionReference arm")
 		}
-		return wire.TagObject("type", sessionReferenceTag, value)
+		return wire.TagObject("type", toolCallContentSessionTag, value)
 	case nil:
 		return nil, errors.New("acp: ToolCallContent is required and none was set")
 	default:
@@ -14425,25 +14379,25 @@ func unmarshalToolCallContent(data json.RawMessage) (ToolCallContent, error) {
 		return nil, wire.At("type", wire.ErrRequired)
 	}
 	switch tag {
-	case contentTag:
+	case toolCallContentContentTag:
 		value, err := wire.UnmarshalValue[Content](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case diffTag:
+	case toolCallContentDiffTag:
 		value, err := wire.UnmarshalValue[Diff](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case terminalTag:
+	case toolCallContentTerminalTag:
 		value, err := wire.UnmarshalValue[Terminal](data)
 		if err != nil {
 			return nil, err
 		}
 		return &value, nil
-	case sessionReferenceTag:
+	case toolCallContentSessionTag:
 		value, err := wire.UnmarshalValue[SessionReference](data)
 		if err != nil {
 			return nil, err

@@ -451,12 +451,12 @@ func playElicitation(ctx context.Context, conn *acp.ClientConn, seen *observatio
 // mints its own identifiers, so the recorded one would not match.
 func describeScope(scope acp.ElicitationFormModeValue) string {
 	switch scope := scope.(type) {
-	case *acp.ElicitationFormModeSession:
+	case *acp.ElicitationSessionScope:
 		if id, tied := scope.ToolCallID.Get(); tied {
 			return "session/" + string(id)
 		}
 		return "session"
-	case *acp.ElicitationFormModeRequest:
+	case *acp.ElicitationRequestScope:
 		return "request"
 	default:
 		return "unknown"

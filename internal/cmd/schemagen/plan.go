@@ -276,11 +276,8 @@ type planner struct {
 	goNames map[string]string // schema definition name -> Go type name
 	idents  map[string]string // schema definition name -> exported spelling
 	shapes  map[string]defShape
-	// armPayloads counts, over the whole schema, how many union arms use each
-	// definition as their sole payload. A payload used by exactly one arm can be
-	// that arm's Go type.
-	armPayloads map[string]int
-	arms        map[armKey]allocatedArm
+
+	arms map[armKey]allocatedArm
 
 	planned  map[string]*Def // schema definition name -> its type, once planned
 	planning map[string]bool
@@ -299,17 +296,16 @@ type allocatedArm struct {
 
 func newPlanner(doc *Document, manifest Manifest) *planner {
 	return &planner{
-		doc:         doc,
-		manifest:    manifest,
-		names:       newNames(),
-		goNames:     make(map[string]string),
-		idents:      make(map[string]string),
-		shapes:      make(map[string]defShape),
-		armPayloads: make(map[string]int),
-		arms:        make(map[armKey]allocatedArm),
-		planned:     make(map[string]*Def),
-		planning:    make(map[string]bool),
-		defs:        make(map[string]*Def),
+		doc:      doc,
+		manifest: manifest,
+		names:    newNames(),
+		goNames:  make(map[string]string),
+		idents:   make(map[string]string),
+		shapes:   make(map[string]defShape),
+		arms:     make(map[armKey]allocatedArm),
+		planned:  make(map[string]*Def),
+		planning: make(map[string]bool),
+		defs:     make(map[string]*Def),
 	}
 }
 

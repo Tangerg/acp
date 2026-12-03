@@ -174,7 +174,11 @@ func (s *AgentSession) CreateElicitation(
 	ctx context.Context,
 	params *CreateElicitationParams,
 ) (*CreateElicitationResponse, error) {
-	return s.conn.createElicitation(ctx, params, sessionScope{session: s.id}, nil)
+	scope := &ElicitationSessionScope{SessionID: s.id}
+	if params != nil {
+		scope.ToolCallID = params.ToolCallID
+	}
+	return s.conn.createElicitation(ctx, params, scope, nil)
 }
 
 // ReadTextFile reads a text file from the client's workspace.

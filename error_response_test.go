@@ -231,9 +231,7 @@ func TestAHandlerThatAnswersNothingIsAnInternalError(t *testing.T) {
 					}}
 				},
 				call: func(ctx context.Context, session *acp.AgentSession) error {
-					_, err := session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-						Message: "which branch?", Mode: &acp.ElicitationFormMode{},
-					})
+					_, err := session.CreateElicitation(ctx, acp.NewFormElicitation("which branch?", acp.ElicitationSchema{}))
 					return err
 				},
 			},
@@ -246,9 +244,7 @@ func TestAHandlerThatAnswersNothingIsAnInternalError(t *testing.T) {
 					}}
 				},
 				call: func(ctx context.Context, session *acp.AgentSession) error {
-					_, err := session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-						Message: "sign in", Mode: &acp.ElicitationURLMode{ElicitationID: "e-1", URL: "https://example.com"},
-					})
+					_, err := session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", "e-1", "https://example.com"))
 					return err
 				},
 			},

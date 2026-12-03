@@ -233,9 +233,10 @@ The SDK serves all 25 methods in the pinned schema:
 Elicitation is one feature rather than two methods. A client sets
 `ElicitationHandlers.Form`, `ElicitationHandlers.URL`, or both, and each field
 advertises the mode it serves; a mode with no handler is refused with
-invalid-params. An agent names the mode and never the scope:
-`AgentSession.CreateElicitation` elicits within its session, and
-`AgentConn.CreateElicitation` elicits within the request being served.
+invalid-params. An agent prepares a form with `NewFormElicitation(message, schema)`
+or a URL with `NewURLElicitation(message, id, url)`. Passing it to
+`AgentSession.CreateElicitation` binds the session. Passing it to
+`AgentConn.CreateElicitation` binds the request being served.
 
 Form schemas are compiled before a handler can display them or an agent can send
 them. Answers use the same private compiled constraints, including declared

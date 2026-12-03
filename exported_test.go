@@ -54,9 +54,9 @@ var handWritten = map[string]string{
 		"or none because the capability is one boolean",
 	"ElicitationHandlers": "elicitation.go — the elicitation handler group, whose two fields advertise " +
 		"themselves because the two modes are two independent capabilities reached through one method",
-	"CreateElicitationParams": "elicitation.go — an elicitation without its scope, which is not a " +
-		"generated projection because the scope is nested inside the mode union rather than a " +
-		"property the generator could drop",
+	"CreateElicitationParams": "elicitation.go — caller input bound to a scope when sent",
+	"NewFormElicitation":      "elicitation.go — prepares a form with its own copy of the requested schema",
+	"NewURLElicitation":       "elicitation.go — prepares a URL interaction for request or session scope",
 
 	// The transport boundary.
 	"Transport":             "transport.go — what a connection is established over",

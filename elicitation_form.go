@@ -79,10 +79,9 @@ func newCompiledForm(schema ElicitationSchema) (*compiledForm, error) {
 
 // validateResponse holds an accepting answer to the form. An accept without
 // content is an empty answer, which a schema with required properties refuses.
-// A nil form has nothing to hold an answer to.
 func (f *compiledForm) validateResponse(ctx context.Context, response *CreateElicitationResponse) error {
 	action, accepted := response.acceptedAction()
-	if f == nil || !accepted {
+	if !accepted {
 		return nil
 	}
 	content, _ := action.Content.Get()

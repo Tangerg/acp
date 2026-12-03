@@ -26,15 +26,12 @@ func TestAnInvalidFormSchemaNeverReachesThePeer(t *testing.T) {
 	}
 	var elicitationErr error
 	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
-		_, elicitationErr = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "invalid form",
-			Mode: &acp.ElicitationFormMode{RequestedSchema: acp.ElicitationSchema{
-				Type: acp.ElicitationSchemaTypeObject,
-				Properties: map[string]acp.ElicitationPropertySchema{
-					"text": &acp.StringPropertySchema{Pattern: acp.OptValue("[")},
-				},
-			}},
-		})
+		_, elicitationErr = session.CreateElicitation(ctx, acp.NewFormElicitation("invalid form", acp.ElicitationSchema{
+			Type: acp.ElicitationSchemaTypeObject,
+			Properties: map[string]acp.ElicitationPropertySchema{
+				"text": &acp.StringPropertySchema{Pattern: acp.OptValue("[")},
+			},
+		}))
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 	session := connectAndOpen(t, client, agent)
@@ -86,11 +83,12 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		answer, elicitErr = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message:    "which branch?",
-			Mode:       &acp.ElicitationFormMode{RequestedSchema: formSchema()},
-			ToolCallID: acp.OptValue(acp.ToolCallID("call-1")),
-		})
+		schema := formSchema()
+		form := acp.NewFormElicitation("which branch?", schema)
+		// The constructor owns the form sent on the wire.
+		schema.Properties["branch"] = &acp.BooleanPropertySchema{}
+		form.ToolCallID = acp.OptValue(acp.ToolCallID("call-1"))
+		answer, elicitErr = session.CreateElicitation(ctx, form)
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
@@ -108,7 +106,7 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 
 	// The scope is the operation's, and this is what it chose: the session the
 	// handle names, and the tool call the params named within it.
-	scope, ok := sawScope.(*acp.ElicitationFormModeSession)
+	scope, ok := sawScope.(*acp.ElicitationSessionScope)
 	if !ok {
 		t.Fatalf("the scope arrived as %T, want a session scope", sawScope)
 	}

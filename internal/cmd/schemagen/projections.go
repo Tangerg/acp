@@ -26,8 +26,9 @@ func (p *planner) planProjection(name string, spec ProjectionSpec) error {
 	}
 
 	body := &projectionBody{
-		structBody: structBody{CatchAll: sourceBody.CatchAll, Flattened: sourceBody.Flattened},
-		From:       source,
+		CatchAll:  sourceBody.CatchAll,
+		Flattened: sourceBody.Flattened,
+		From:      source,
 	}
 	def := &Def{
 		GoName: name,

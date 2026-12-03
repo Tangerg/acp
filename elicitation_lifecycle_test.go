@@ -44,13 +44,7 @@ func TestAURLElicitationIsFinishedByItsCompletion(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		_, elicitErr = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "sign in",
-			Mode: &acp.ElicitationURLMode{
-				ElicitationID: "elicit-1",
-				URL:           "https://example.invalid/sign-in",
-			},
-		})
+		_, elicitErr = session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", "elicit-1", "https://example.invalid/sign-in"))
 		if elicitErr == nil {
 			completeErr = session.Conn().CompleteElicitation(ctx, &acp.CompleteElicitationNotification{
 				ElicitationID: "elicit-1",
@@ -113,13 +107,7 @@ func TestOnlyAnAcceptedURLElicitationBecomesOutstanding(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		params := &acp.CreateElicitationParams{
-			Message: "sign in",
-			Mode: &acp.ElicitationURLMode{
-				ElicitationID: "reusable",
-				URL:           "https://example.invalid/sign-in",
-			},
-		}
+		params := acp.NewURLElicitation("sign in", "reusable", "https://example.invalid/sign-in")
 		for range 3 {
 			_, createErr := session.CreateElicitation(ctx, params)
 			createErrors = append(createErrors, createErr)
@@ -189,13 +177,7 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 	}
 
 	page := func(id acp.ElicitationID) *acp.CreateElicitationParams {
-		return &acp.CreateElicitationParams{
-			Message: "sign in",
-			Mode: &acp.ElicitationURLMode{
-				ElicitationID: id,
-				URL:           "https://example.invalid/",
-			},
-		}
+		return acp.NewURLElicitation("sign in", id, "https://example.invalid/")
 	}
 
 	var reused, unopened, afterCompleting, secondCompletion error
@@ -283,13 +265,7 @@ func TestTheOutstandingURLElicitationBoundIsTheConfiguredOne(t *testing.T) {
 			_ *acp.PromptRequest,
 		) (*acp.PromptResponse, error) {
 			elicit := func(id acp.ElicitationID) error {
-				_, refused := session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-					Message: "sign in",
-					Mode: &acp.ElicitationURLMode{
-						ElicitationID: id,
-						URL:           "https://example.invalid/sign-in",
-					},
-				})
+				_, refused := session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", id, "https://example.invalid/sign-in"))
 				return refused
 			}
 			first = elicit("elicit-1")

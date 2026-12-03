@@ -77,10 +77,7 @@ func TestARequestScopedElicitationNamesTheRequestBeingServed(t *testing.T) {
 			conn *acp.AgentConn,
 			_ *acp.AuthenticateRequest,
 		) (*acp.AuthenticateResponse, error) {
-			_, elicitErr = conn.CreateElicitation(ctx, &acp.CreateElicitationParams{
-				Message: "paste your token",
-				Mode:    &acp.ElicitationFormMode{RequestedSchema: formSchema()},
-			})
+			_, elicitErr = conn.CreateElicitation(ctx, acp.NewFormElicitation("paste your token", formSchema()))
 			return &acp.AuthenticateResponse{}, nil
 		},
 	})
@@ -106,7 +103,7 @@ func TestARequestScopedElicitationNamesTheRequestBeingServed(t *testing.T) {
 }
 
 func isRequestScope(scope acp.ElicitationFormModeValue) bool {
-	_, request := scope.(*acp.ElicitationFormModeRequest)
+	_, request := scope.(*acp.ElicitationRequestScope)
 	return request
 }
 
@@ -152,7 +149,7 @@ func TestARequestScopeCannotEscapeItsConnectionOrItsRequest(t *testing.T) {
 		answered <- err
 	}()
 	requestCtx, owner := <-contexts, <-connections
-	params := &acp.CreateElicitationParams{Message: "?", Mode: &acp.ElicitationFormMode{RequestedSchema: formSchema()}}
+	params := acp.NewFormElicitation("?", formSchema())
 	for candidate := range agent.Conns() {
 		if candidate != owner {
 			if _, err := candidate.CreateElicitation(requestCtx, params); err == nil {
@@ -197,10 +194,7 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		_, urlErr = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "sign in",
-			Mode:    &acp.ElicitationURLMode{ElicitationID: "e-1", URL: "https://example.invalid/"},
-		})
+		_, urlErr = session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", "e-1", "https://example.invalid/"))
 		completeErr = session.Conn().CompleteElicitation(ctx, &acp.CompleteElicitationNotification{
 			ElicitationID: "e-1",
 		})
@@ -227,64 +221,6 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 	}
 	if served != 0 {
 		t.Error("a refused elicitation still reached the client's handler")
-	}
-}
-
-// The scope belongs to the operation, so a caller who sets one is told rather
-// than having it replaced in silence.
-func TestASuppliedScopeIsRefused(t *testing.T) {
-	client, err := acp.NewClient(&acp.ClientConfig{
-		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: denyingPermission,
-		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
-				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("NewClient: %v", err)
-	}
-
-	var scoped, unknownMode, missingMode error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
-		_, scoped = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "which branch?",
-			Mode: &acp.ElicitationFormMode{
-				RequestedSchema: formSchema(),
-				Value:           &acp.ElicitationFormModeSession{},
-			},
-		})
-		_, unknownMode = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "which branch?",
-			Mode:    &acp.CreateElicitationRequestOther{},
-		})
-		_, missingMode = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "which branch?",
-		})
-		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
-	})
-
-	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
-		t.Fatalf("Prompt: %v", err)
-	}
-
-	if scoped == nil || !strings.Contains(scoped.Error(), "scope") {
-		t.Errorf("a mode carrying its own scope was answered %v, want a refusal naming the scope", scoped)
-	}
-	if unknownMode == nil || !strings.Contains(unknownMode.Error(), "ElicitationFormMode") {
-		t.Errorf("the catch-all mode was answered %v, want a refusal naming the two sendable modes", unknownMode)
-	}
-	if missingMode == nil {
-		t.Error("params with no mode were accepted")
 	}
 }
 
@@ -361,11 +297,9 @@ func TestARequestScopeRefusesAToolCall(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		_, withToolCall = session.Conn().CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message:    "paste your token",
-			Mode:       &acp.ElicitationFormMode{RequestedSchema: formSchema()},
-			ToolCallID: acp.OptValue(acp.ToolCallID("call-1")),
-		})
+		form := acp.NewFormElicitation("paste your token", formSchema())
+		form.ToolCallID = acp.OptValue(acp.ToolCallID("call-1"))
+		_, withToolCall = session.Conn().CreateElicitation(ctx, form)
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
@@ -414,10 +348,7 @@ func TestARequestScopeOutsideAHandlerIsRefused(t *testing.T) {
 
 	// The prompt has been answered, so this context belongs to no request.
 	conn := <-agentConn
-	_, err = conn.CreateElicitation(context.Background(), &acp.CreateElicitationParams{
-		Message: "paste your token",
-		Mode:    &acp.ElicitationFormMode{RequestedSchema: formSchema()},
-	})
+	_, err = conn.CreateElicitation(context.Background(), acp.NewFormElicitation("paste your token", formSchema()))
 	if err == nil || !strings.Contains(err.Error(), "must be called from a handler") {
 		t.Errorf("eliciting outside a handler was answered %v, want a refusal saying where it belongs", err)
 	}
@@ -443,7 +374,7 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 		t.Fatalf("NewClient: %v", err)
 	}
 
-	var noParams, noCompletionParams, scopedURL error
+	var noParams, noCompletionParams, zeroParams error
 	agent := testAgent(t, func(
 		ctx context.Context,
 		session *acp.AgentSession,
@@ -451,14 +382,7 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 	) (*acp.PromptResponse, error) {
 		_, noParams = session.CreateElicitation(ctx, nil)
 		noCompletionParams = session.Conn().CompleteElicitation(ctx, nil)
-		_, scopedURL = session.CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "sign in",
-			Mode: &acp.ElicitationURLMode{
-				ElicitationID: "e-1",
-				URL:           "https://example.invalid/",
-				Value:         &acp.ElicitationURLModeSession{},
-			},
-		})
+		_, zeroParams = session.CreateElicitation(ctx, new(acp.CreateElicitationParams))
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
@@ -471,9 +395,9 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 		err   error
 		wants string
 	}{
-		"an elicitation with no params":     {noParams, "Mode is required"},
-		"a completion with no params":       {noCompletionParams, "is not outstanding"},
-		"a url mode carrying its own scope": {scopedURL, "scope"},
+		"an elicitation with no params": {noParams, "create a form or URL"},
+		"a completion with no params":   {noCompletionParams, "is not outstanding"},
+		"a zero-value elicitation":      {zeroParams, "create a form or URL"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if test.err == nil {
@@ -513,10 +437,7 @@ func TestARequestScopeRefusesASessionScopedRequest(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		_, fromPrompt = session.Conn().CreateElicitation(ctx, &acp.CreateElicitationParams{
-			Message: "which branch?",
-			Mode:    &acp.ElicitationFormMode{RequestedSchema: formSchema()},
-		})
+		_, fromPrompt = session.Conn().CreateElicitation(ctx, acp.NewFormElicitation("which branch?", formSchema()))
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
@@ -537,7 +458,7 @@ func TestElicitationURLUsesRFC3986Syntax(t *testing.T) {
 	encode := func(value string) error {
 		_, err := json.Marshal(acp.ElicitationURLMode{
 			ElicitationID: "auth", URL: value,
-			Value: &acp.ElicitationURLModeSession{SessionID: "s"},
+			Value: &acp.ElicitationSessionScope{SessionID: "s"},
 		})
 		return err
 	}

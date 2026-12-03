@@ -292,7 +292,7 @@ func (c *AgentConn) CreateElicitation(
 	if descriptor, standard := standardMethods[call.Method]; standard && descriptor.requiresSessionID {
 		return nil, fmt.Errorf("acp: %q is scoped to a session; use AgentSession.CreateElicitation", call.Method)
 	}
-	return c.createElicitation(ctx, params, requestScope{request: call.ID}, call)
+	return c.createElicitation(ctx, params, &ElicitationRequestScope{RequestID: call.ID}, call)
 }
 
 // CompleteElicitation says an accepted URL interaction is finished. It fails for

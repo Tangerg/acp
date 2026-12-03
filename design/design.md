@@ -849,9 +849,10 @@ admission and the response claim; copying a context or reusing a wire ID cannot
 give another request that scope. The send gate orders admitted writes before the
 response.
 
-The mode is deep-copied before the scope is written into it. The value is the
-caller's, and an agent holding one prepared schema and eliciting with it twice
-would otherwise find the second call carrying the first call's scope.
+`NewFormElicitation` takes a private copy of the schema. `NewURLElicitation`
+keeps the URL and ID. Each send binds its own scope to a local copy of the
+prepared mode. Both modes present the client with the same two schema types,
+`ElicitationRequestScope` and `ElicitationSessionScope`.
 
 The client compiles a private form before invoking a handler, and an agent
 compiles its form before sending it. Malformed schemas fail at those boundaries,

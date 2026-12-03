@@ -6,6 +6,12 @@ migration instructions.
 
 ## Unreleased
 
+- Replace a `CreateElicitationParams{Mode: ...}` literal with
+  `NewFormElicitation(message, schema)` or `NewURLElicitation(message, id, url)`.
+  Set `Meta` or the session's `ToolCallID` on the returned params as needed.
+  Both modes expose `*ElicitationRequestScope` and `*ElicitationSessionScope`
+  to client callbacks. These replace the four mode-specific scope wrappers.
+
 - The 14 generated handle parameter types relinquish `MarshalJSON` and
   `UnmarshalJSON`. Pass `PromptParams` to `session.Prompt`; use
   `PromptRequest{SessionID: id, Prompt: blocks}` with `encoding/json`.
