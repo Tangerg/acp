@@ -30,7 +30,7 @@ var ErrNotNullable = errors.New("property may not be null")
 // protocol method that carries a fifteen-arm union inside an array inside a
 // request has no way to find the offending property.
 type PathError struct {
-	// Path starts at the property or array index that introduced the error.
+	// Path is a nonempty JSON pointer relative to the value being decoded.
 	Path string
 	Err  error
 }

@@ -266,3 +266,40 @@ tests replace manual turn registration and a transport that fabricated replies
 by calling the client's private response registry. Removing the prompt-write
 wait or allowing a cancelled turn to open a dialog failed the corresponding
 peer test in each case.
+
+### Scope and verification
+
+Line counts are physical Go source lines relative to `6abdda8`. The generator
+row includes its retired generated test registry. A negative value is a net
+deletion.
+
+| Area | Implementation | Tests |
+| --- | ---: | ---: |
+| Session turns and peer admission | -34 | -273 |
+| Wire codecs and reference assertions | -34 | -812 |
+| Schema generation | -103 | -1,087 |
+| Total | -171 | -2,172 |
+
+Top-level Go test functions went from 360 to 289. The command test contains
+separate release scenarios; subtests and generated type entries are excluded
+from that count.
+
+- The uncached race suites passed on macOS arm64 with Go 1.27.3 and 1.27.4.
+  The three changed cancellation scenarios passed ten race-enabled repetitions.
+  All four fuzz targets passed bounded five-second runs.
+- TypeScript SDK 2.9.1 reproduced 165 fixture expectations and five subprocess
+  transcripts byte for byte. The suite replayed three recorded Zed sessions.
+  The example client and child agent appended the approved note to an existing
+  file. The pinned schema, published Go files and exported list match the
+  starting revision.
+- Vet and build passed for the six cross-targets in CI. Linux and Windows test
+  binaries compiled. Lint and callable reachability passed for all three
+  desktop targets. Native Linux and Windows race execution remains with CI.
+- The release comparison with `v0.4.0` reported the earlier compatible
+  `jsonrpc.Response.DecodePayload` addition. This round changed no public Go
+  signature.
+
+The review closed the session, wire and generation tasks above. A new peer
+trace or changed protocol pin reopens the affected contract. Keep the remaining
+ordered-admission and resource-lifetime regressions until a peer or OS-level
+test can reproduce the same timing and failure.

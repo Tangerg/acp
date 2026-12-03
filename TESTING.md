@@ -1,10 +1,12 @@
 # Testing the ACP SDK
 
 Keep a test when its failure identifies a broken SDK promise or prevents a bad
-release. Ground it in a published requirement, a recorded peer exchange or a
+release. Ground it in an explicit requirement, a recorded peer exchange or a
 reproduced defect. In review, name the affected caller and the observable
 failure. If two tests prove the same guarantee through the same observable
-outcome, keep the clearer proof.
+outcome, keep the clearer proof. A Go value built by a caller and a message captured from
+an editor exercise different entry points. Take the expected bytes or decision
+from the contract or recording.
 
 ## Choose the boundary that owns the outcome
 
