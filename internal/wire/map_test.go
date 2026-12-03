@@ -89,13 +89,13 @@ func TestANilMapEncodesAsAnEmptyObject(t *testing.T) {
 // Key order is sorted on the way out. A peer must not care, but a golden test, a
 // transcript diff and a person reading a log all do.
 func TestMapEncodingIsOrdered(t *testing.T) {
-	values := map[string]shape{"c": &square{Side: 1}, "a": &square{Side: 1}, "b": &square{Side: 1}}
-	encoded, err := wire.MarshalMapFunc(values, encodeShape)
+	values := map[string]int{"c": 3, `a"`: 1, "b": 2}
+	encoded, err := wire.MarshalMap(values)
 	if err != nil {
-		t.Fatalf("MarshalMapFunc: %v", err)
+		t.Fatal(err)
 	}
-	if got := strings.Index(string(encoded), `"a"`); got != 1 {
-		t.Fatalf("encoded %s, want the keys in sorted order", encoded)
+	if want := `{"a\"":1,"b":2,"c":3}`; string(encoded) != want {
+		t.Fatalf("encoded %s, want %s", encoded, want)
 	}
 }
 

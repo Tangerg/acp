@@ -55,24 +55,13 @@ func UnmarshalMapFunc[T any](
 // Keys are sorted. A peer must not care about object order, but a golden test, a
 // transcript diff and a person reading a log all do.
 func MarshalMapFunc[T any](values map[string]T, encode func(T) ([]byte, error)) ([]byte, error) {
-	out := make([]byte, 0, 2+len(values)*32)
-	out = append(out, '{')
-	for i, key := range slices.Sorted(maps.Keys(values)) {
-		if i > 0 {
-			out = append(out, ',')
-		}
-		name, err := json.Marshal(key)
-		if err != nil {
-			return nil, At(key, err)
-		}
-		out = append(out, name...)
-		out = append(out, ':')
-
+	object := ObjectWriter{buf: make([]byte, 0, 2+len(values)*32)}
+	for _, key := range slices.Sorted(maps.Keys(values)) {
 		raw, err := encode(values[key])
 		if err != nil {
 			return nil, At(key, err)
 		}
-		out = append(out, raw...)
+		object.SetRaw(key, raw)
 	}
-	return append(out, '}'), nil
+	return object.Bytes()
 }
