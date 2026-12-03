@@ -186,13 +186,7 @@ is breaking, and raising the `go` directive raises every dependent's toolchain f
 
 ## Write tests
 
-State behaviour, not implementation: which message a cancelled request must still produce, what a half-read
-stream must not decode, what an unknown method must answer. A test whose expectation is read out of the code
-under test passes however that code changes, so constants and message shapes are spelled out rather than
-imported.
-
-A guard nobody has seen fail is a guard nobody knows is wired up. Where a test exists to catch a specific
-mistake, make the mistake once and check that it fails.
+Use the [SDK testing standard](TESTING.md) when adding, reviewing or removing tests.
 
 ## Create a release
 

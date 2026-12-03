@@ -194,3 +194,11 @@ session persistence reopens the application contract for close, delete and
 resume. The SDK currently owns the connection and its turns, while the agent
 owns stored history. That distinction also defines where parallel changes to
 these behaviors belong.
+
+## Test review
+
+The [testing standard](../TESTING.md) places each guarantee at its observable
+SDK or release boundary. The starting revision for this review is `6abdda8`.
+The uncached race suite passed there before any tests were removed. The review
+covers session cancellation, private wire helpers and generator checks against
+their existing peer tests, recorded fixtures and release commands.

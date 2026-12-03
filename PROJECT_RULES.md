@@ -17,3 +17,4 @@ for this repository, and each one resolves a question `AGENTS.md` deliberately l
   `schema.gen.go` and `schema/exported.txt` are generated projections and are never edited by hand.
 - **The wire grammar is not ours to design.** Where this repository disagrees with the published Agent Client
   Protocol schema, the schema wins; propose changes upstream rather than encoding a local dialect.
+- **Use the [SDK testing standard](TESTING.md)** when selecting evidence for behavior and release contracts.
