@@ -331,7 +331,7 @@ func (l *link) send(
 	if err := ctx.Err(); err != nil {
 		return outboundCall{}, err
 	}
-	encoded, err := encodePayload(params)
+	encoded, err := encodeParams(params)
 	if err != nil {
 		return outboundCall{}, err
 	}
@@ -350,13 +350,16 @@ func (l *link) send(
 	return call, nil
 }
 
-// encodePayload encodes params, a result or an error object. nil is an absent
-// member. Bytes a peer could not read, including invalid UTF-8 a raw value
-// carried, are an encoding failure here rather than a corrupt message later.
-func encodePayload(value any) (json.RawMessage, error) {
-	if value == nil {
+// A nil params argument omits the member. Other JSON values, including null
+// stored in extension metadata, have their own wire representation.
+func encodeParams(params any) (json.RawMessage, error) {
+	if params == nil {
 		return nil, nil
 	}
+	return encodePayload(params)
+}
+
+func encodePayload(value any) (json.RawMessage, error) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return nil, err
@@ -437,7 +440,7 @@ func (l *link) notify(ctx context.Context, method string, params any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	encoded, err := encodePayload(params)
+	encoded, err := encodeParams(params)
 	if err != nil {
 		return err
 	}

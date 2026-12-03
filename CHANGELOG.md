@@ -10,6 +10,8 @@ migration instructions.
   including when the original input is reused after delivery.
 - The agent applies a session close to the preceding prompt and checks
   authentication against the methods offered when the request arrived.
+- Metadata rejects invalid UTF-8 in keys and raw JSON at insertion or decoding.
+  A rejected update preserves the previous value.
 
 - A response with a readable ID and an incorrect or missing JSON-RPC version
   now fails the call it answers. Other calls on the connection remain usable.

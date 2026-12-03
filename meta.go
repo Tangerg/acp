@@ -8,6 +8,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"unicode/utf8"
 )
 
 // Meta owns the protocol's reserved _meta object for extension data.
@@ -38,14 +39,17 @@ func (m *Meta) Set(key string, value any) error {
 	if m == nil {
 		return fmt.Errorf("acp: cannot set _meta key %q on a nil Meta", key)
 	}
-	encoded, err := json.Marshal(value)
+	if !utf8.ValidString(key) {
+		return errors.New("acp: _meta key is not valid UTF-8")
+	}
+	encoded, err := encodePayload(value)
 	if err != nil {
 		return fmt.Errorf("acp: encode _meta key %q: %w", key, err)
 	}
 	if m.values == nil {
 		m.values = make(map[string]json.RawMessage)
 	}
-	m.values[key] = bytes.Clone(encoded)
+	m.values[key] = encoded
 	return nil
 }
 
@@ -93,6 +97,9 @@ func (m Meta) MarshalJSON() ([]byte, error) {
 func (m *Meta) UnmarshalJSON(data []byte) error {
 	if m == nil {
 		return errors.New("acp: decode _meta into nil Meta")
+	}
+	if !utf8.Valid(data) {
+		return errors.New("acp: _meta contains invalid UTF-8")
 	}
 	var values map[string]json.RawMessage
 	if err := json.Unmarshal(data, &values); err != nil {

@@ -274,3 +274,24 @@ func TestMetaRejectsValuesThatCannotCrossJSON(t *testing.T) {
 		t.Fatal("null decoded as a Meta object, collapsing null and an empty object")
 	}
 }
+
+func TestMetaRefusesInvalidUTF8BeforeItCanChangeStoredValues(t *testing.T) {
+	meta, err := acp.NewMeta(map[string]any{"keep": nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := json.RawMessage{'"', 0xff, '"'}
+	if err := meta.Set("keep", bad); err == nil || !strings.Contains(err.Error(), "keep") {
+		t.Errorf("setting invalid raw JSON for keep: %v", err)
+	}
+	if err := meta.Set(string([]byte{0xff}), "value"); err == nil {
+		t.Error("stored a key whose spelling changes on the wire")
+	}
+	if err := json.Unmarshal([]byte("{\"keep\":\"\xff\"}"), &meta); err == nil {
+		t.Error("decoded metadata with invalid UTF-8")
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil || string(encoded) != `{"keep":null}` {
+		t.Fatalf("metadata after refused updates = %s, %v", encoded, err)
+	}
+}
