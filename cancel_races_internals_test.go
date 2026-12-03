@@ -193,7 +193,7 @@ func TestACancellationBeforeTheHandlerStartsIsNotLost(t *testing.T) {
 		t.Fatalf("the prompt was answered automatically although the session had no turn: %v", entry.automatic.err)
 	}
 
-	conn.cancelTurn(session)
+	conn.turns.cancel(session)
 	select {
 	case <-call.ctx.Done():
 	default:
@@ -234,88 +234,55 @@ func TestACancellationDoesNotOvertakeTheAnswersSentBeforeIt(t *testing.T) {
 	}
 }
 
-// One turn per session, enforced against any peer and not only against this
-// package's own client handle.
-//
-// The agent used to overwrite the recorded request, so a peer that sent two
-// prompts got two turns and a later cancellation could name neither.
-func TestASecondPromptForOneSessionIsRefused(t *testing.T) {
-	conn := newTestAgentConn(t)
-	const session SessionID = testSessionID
-
-	first := &inboundRequest{id: jsonrpc.Int64ID(1)}
-	second := &inboundRequest{id: jsonrpc.Int64ID(2)}
-	if !conn.turns.claim(session, first) {
-		t.Fatal("the first prompt did not claim the turn")
-	}
-	if conn.turns.claim(session, second) {
-		t.Fatal("a second prompt claimed the same session's turn, so a cancellation could name neither")
-	}
-	// The refused prompt does not end the turn it was refused for. If it did, the
-	// second prompt failing would free the session out from under the first.
-	conn.turns.commit(session, second)
-	if conn.turns.claim(session, second) {
-		t.Fatal("a refused prompt released the turn the first prompt is holding")
-	}
-
-	// And the session is free again once the first turn ends.
-	conn.turns.commit(session, first)
-	if !conn.turns.claim(session, second) {
-		t.Fatal("the session stayed claimed after its turn ended")
-	}
-}
-
-// The agent can end model work at result commit, before the transport finishes
-// writing it. A second prompt is unsafe before that point and safe afterwards;
-// the old response's later settlement must not release the new turn.
+// The peer can start a new turn while the previous result is still being written.
+// Finishing that write must not release the newer prompt.
 func TestAPromptReopensOnlyAfterResultCommit(t *testing.T) {
-	conn := newTestAgentConn(t)
-	stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
-	conn.transport = stream
-	request := rawCall(1, methodSessionPrompt, promptParams)
-	first, err := conn.requests.accept(t.Context(), request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn.deliverCall(first, request)
-	response := (<-stream.observed).(*jsonrpc.Response)
-	second := &inboundRequest{id: jsonrpc.Int64ID(2)}
-	entry := conn.side.register(second, rawRequest(second.id, methodSessionPrompt, promptParams))
-	close(stream.resume)
-	conn.life.work.Wait()
-
-	if response.Error != nil || entry.automatic != nil {
-		t.Fatalf("the first prompt returned %s and the next prompt received %+v", response.Error, entry.automatic)
-	}
-	if conn.turns.claim(testSessionID, first) {
-		t.Fatal("finishing the first write released the newer turn")
-	}
-}
-
-func TestAgentTurnCompletionAndCancellationHaveOneWinner(t *testing.T) {
-	const session SessionID = testSessionID
-	first := &inboundRequest{id: jsonrpc.Int64ID(1)}
-	second := &inboundRequest{id: jsonrpc.Int64ID(2)}
-	var turns agentTurns
-
-	if !turns.claim(session, first) {
-		t.Fatal("the first turn was not claimed")
-	}
-	if turns.commit(session, first) {
-		t.Fatal("an uncancelled turn committed as cancelled")
-	}
-	if _, cancellable := turns.cancel(session); cancellable {
-		t.Fatal("cancellation changed a result that had already committed")
-	}
-	if !turns.claim(session, second) {
-		t.Fatal("the second turn was not claimed")
-	}
-	if _, cancellable := turns.cancel(session); !cancellable {
-		t.Fatal("cancellation did not claim an uncommitted result")
-	}
-	if !turns.commit(session, second) {
-		t.Fatal("a cancellation that won before completion was not the committed result")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{})
+		agent, err := NewAgent(&AgentConfig{
+			NewSession: newSessionHandler,
+			Prompt: func(ctx context.Context, _ *AgentSession, req *PromptRequest) (*PromptResponse, error) {
+				if len(req.Prompt) > 0 {
+					close(started)
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				return &PromptResponse{StopReason: StopReasonEndTurn}, nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		peer, conn := connectRawAgent(t, agent)
+		defer conn.Close() //nolint:errcheck // test cleanup.
+		initializeRawAgent(t, peer)
+		writeRaw(t, peer, rawCall(2, methodSessionPrompt, promptParams))
+		// The unbuffered transport holds the first response until the peer reads it.
+		synctest.Wait()
+		writeRaw(t, peer, rawCall(3, methodSessionPrompt,
+			`{"sessionId":"sess-1","prompt":[{"type":"text","text":"wait"}]}`))
+		synctest.Wait()
+		select {
+		case <-started:
+		default:
+			t.Fatal("second turn did not start while the first response was waiting to be read")
+		}
+		first := readRawResponse(t, peer)
+		if first.ID != jsonrpc.Int64ID(2) || first.Error != nil {
+			t.Fatalf("first prompt response = %+v", first)
+		}
+		synctest.Wait()
+		writeRaw(t, peer, rawCall(4, methodSessionPrompt, promptParams))
+		overlap := readRawResponse(t, peer)
+		if overlap.ID != jsonrpc.Int64ID(4) || overlap.Error == nil || errorCodeOf(t, overlap) != ErrorCodeInvalidRequest {
+			t.Fatalf("overlapping prompt response = %+v", overlap)
+		}
+		writeRaw(t, peer, rawNotification(methodSessionCancel, cancelParams))
+		second := readRawResponse(t, peer)
+		if second.ID != jsonrpc.Int64ID(3) || string(second.Result) != `{"stopReason":"cancelled"}` {
+			t.Fatalf("cancelling the second prompt produced %+v", second)
+		}
+	})
 }
 
 // The two connections these tests drive directly: no transport, which is enough
@@ -334,60 +301,6 @@ func newTestClientConn(t *testing.T, config ClientConfig) *ClientConn {
 	conn.negotiation.accept(&InitializeRequest{}, &InitializeResponse{})
 	conn.negotiation.open()
 	return conn
-}
-
-// A second concurrent prompt is refused over the wire, with the reason, rather
-// than silently taking over the session.
-func TestASecondPromptOverTheWireIsRefused(t *testing.T) {
-	agent, err := NewAgent(&AgentConfig{
-		NewSession: newSessionHandler,
-		Prompt: func(ctx context.Context, _ *AgentSession, _ *PromptRequest) (*PromptResponse, error) {
-			<-ctx.Done()
-			return &PromptResponse{StopReason: StopReasonCancelled}, nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("NewAgent: %v", err)
-	}
-
-	clientSide, agentSide := NewInMemoryTransports()
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
-	defer cancel()
-
-	agentConn, err := agent.Connect(ctx, agentSide)
-	if err != nil {
-		t.Fatalf("Agent.Connect: %v", err)
-	}
-	defer agentConn.Close() //nolint:errcheck // idempotent.
-
-	stream, err := clientSide.Connect(ctx)
-	if err != nil {
-		t.Fatalf("transport.Connect: %v", err)
-	}
-	defer stream.Close() //nolint:errcheck // idempotent.
-
-	// Initialize first and wait for the answer. Requests are served concurrently,
-	// so writing all three at once would leave the order of the three responses
-	// up to the scheduler — and this test is about the second prompt, not about
-	// which handler finished first.
-	if err := stream.Write(ctx, rawRequest(jsonrpc.Int64ID(1), methodInitialize, `{"protocolVersion":1}`)); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	if _, err := stream.Read(ctx); err != nil {
-		t.Fatalf("read the initialize answer: %v", err)
-	}
-
-	// Now two prompts for one session. The first blocks; the second must be
-	// refused rather than take the turn over.
-	if err := stream.Write(ctx, rawRequest(jsonrpc.Int64ID(2), methodSessionPrompt, promptParams)); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	if err := stream.Write(ctx, rawRequest(jsonrpc.Int64ID(3), methodSessionPrompt, promptParams)); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	if code := readRawErrorCode(t, stream); code != ErrorCodeInvalidRequest {
-		t.Fatalf("the second prompt was answered %d (%s), want invalid request", code, code)
-	}
 }
 
 func rawRequest(id jsonrpc.ID, method, params string) *jsonrpc.Request {

@@ -47,7 +47,7 @@ func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*Prom
 			turn.complete()
 			return nil
 		}, turn.complete)
-	turn.finishSending()
+	close(turn.sent)
 	if err != nil {
 		turn.complete()
 		return nil, err
@@ -75,10 +75,12 @@ func (s *ClientSession) Cancel(ctx context.Context, params *CancelParams) error 
 		//nolint:contextcheck // a committed cancellation's answers are the connection's to write.
 		conn.respond(call, cancelledPermission(), nil)
 	}
-	select {
-	case <-cancellation.promptSent():
-	case <-conn.over():
-		return conn.life.failure()
+	if cancellation.promptSent != nil {
+		select {
+		case <-cancellation.promptSent:
+		case <-conn.over():
+			return conn.life.failure()
+		}
 	}
 	writeCtx, cancel := conn.life.detached()
 	defer cancel()

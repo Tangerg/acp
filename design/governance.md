@@ -202,3 +202,16 @@ SDK or release boundary. The starting revision for this review is `6abdda8`.
 The uncached race suite passed there before any tests were removed. The review
 covers session cancellation, private wire helpers and generator checks against
 their existing peer tests, recorded fixtures and release commands.
+
+### Prompt cancellation
+
+Only the handler of an admitted prompt can commit its session. The agent keeps
+the cancel function until the first session cancellation consumes it and retains
+the slot until that handler commits. The client captures the prompt-write signal
+when it claims cancellation. An idle session needs no signal allocation.
+
+A raw peer now exercises the result-commit race through an unbuffered transport.
+It starts a successor while the previous response is blocked, reads the previous
+response, observes a further overlap refused and cancels the successor. The full
+race suite passed. Temporarily discarding the cancellation decision made both
+this test and the public handler-abort test receive an internal error.

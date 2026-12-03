@@ -38,8 +38,9 @@ type clientTurn struct {
 // clientCancellation is one in-flight session/cancel and the permission requests
 // it owes a cancelled answer.
 type clientCancellation struct {
-	turn    *clientTurn
-	pending []*inboundRequest
+	turn       *clientTurn
+	promptSent <-chan struct{}
+	pending    []*inboundRequest
 }
 
 // begin claims the session's turn, waiting out a cancellation that is still
@@ -70,10 +71,6 @@ func (t *clientTurns) begin(ctx context.Context, session SessionID) (*clientTurn
 		}
 	}
 }
-
-// finishSending closes the prompt's send boundary. Only the prompt's sender
-// calls it.
-func (t *clientTurn) finishSending() { close(t.sent) }
 
 func (t *clientTurn) complete() {
 	t.owner.mu.Lock()
@@ -154,7 +151,7 @@ func (t *clientTurns) beginCancellation(session SessionID) clientCancellation {
 	for call := range turn.pending {
 		pending = append(pending, call)
 	}
-	return clientCancellation{turn: turn, pending: pending}
+	return clientCancellation{turn: turn, promptSent: turn.sent, pending: pending}
 }
 
 func (c clientCancellation) finish() {
@@ -168,69 +165,45 @@ func (c clientCancellation) finish() {
 	turn.release()
 }
 
-// promptSent is closed once the cancelled turn's prompt has been written, or
-// immediately when no prompt is running.
-func (c clientCancellation) promptSent() <-chan struct{} {
-	c.turn.owner.mu.Lock()
-	defer c.turn.owner.mu.Unlock()
-	if c.turn.sent == nil {
-		sent := make(chan struct{})
-		close(sent)
-		return sent
-	}
-	return c.turn.sent
-}
-
-// An agentTurn is what an agent knows about one session's current turn.
-type agentTurn struct {
-	request *inboundRequest
-	// cancelled makes session/cancel a semantic outcome; the request context
-	// alone cannot tell it from connection shutdown.
-	cancelled bool
-}
-
-// agentTurns owns the request session/cancel targets, so connection code never
-// observes a half-updated turn.
+// agentTurns indexes uncommitted prompts. A present entry holds the handler's
+// cancel function until session/cancel claims it. A nil entry keeps the session
+// occupied until that handler commits a cancelled result.
 type agentTurns struct {
 	mu       sync.Mutex
-	sessions map[SessionID]agentTurn
+	sessions map[SessionID]context.CancelFunc
 }
 
-func (t *agentTurns) claim(session SessionID, request *inboundRequest) bool {
+func (t *agentTurns) claim(session SessionID, cancel context.CancelFunc) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.sessions == nil {
-		t.sessions = make(map[SessionID]agentTurn)
-	}
 	if _, running := t.sessions[session]; running {
 		return false
 	}
-	t.sessions[session] = agentTurn{request: request}
+	if t.sessions == nil {
+		t.sessions = make(map[SessionID]context.CancelFunc)
+	}
+	t.sessions[session] = cancel
 	return true
 }
 
-// cancel marks the session's uncommitted turn cancelled and returns its request.
-func (t *agentTurns) cancel(session SessionID) (*inboundRequest, bool) {
+func (t *agentTurns) cancel(session SessionID) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	turn, running := t.sessions[session]
-	if !running {
-		return nil, false
+	cancel := t.sessions[session]
+	if cancel != nil {
+		t.sessions[session] = nil
 	}
-	turn.cancelled = true
-	t.sessions[session] = turn
-	return turn.request, true
+	t.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
-// commit frees the session as it decides the result against cancellation. A
-// peer may send its next prompt before the first response write returns.
-func (t *agentTurns) commit(session SessionID, request *inboundRequest) bool {
+// Only the handler of an admitted prompt commits it. Releasing the slot and
+// deciding the result together lets the peer start its next turn during Write.
+func (t *agentTurns) commit(session SessionID) (cancelled bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	turn, running := t.sessions[session]
-	if !running || turn.request != request {
-		return false
-	}
+	cancelled = t.sessions[session] == nil
 	delete(t.sessions, session)
-	return turn.cancelled
+	return cancelled
 }

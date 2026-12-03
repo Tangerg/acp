@@ -327,7 +327,7 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 // The close applies to the turn preceding it on the wire. By the time the
 // application's close handler runs, another prompt may already own the session.
 func (c *AgentConn) registerCloseSession(call *inboundRequest) registration {
-	c.cancelTurn(paramsOf[CloseSessionRequest](call).SessionID)
+	c.turns.cancel(paramsOf[CloseSessionRequest](call).SessionID)
 	return registration{}
 }
 
@@ -361,7 +361,7 @@ func (c *AgentConn) registerAuthenticate(call *inboundRequest) registration {
 // the answer and send its next prompt before the write returns.
 func (c *AgentConn) registerPrompt(call *inboundRequest) registration {
 	session := paramsOf[PromptRequest](call).SessionID
-	if !c.turns.claim(session, call) {
+	if !c.turns.claim(session, call.cancel) {
 		return answered(nil, newError(ErrorCodeInvalidRequest,
 			"session %s already has a prompt in flight, and session/cancel names no turn", session))
 	}
@@ -374,14 +374,14 @@ func (c *AgentConn) registerPrompt(call *inboundRequest) registration {
 func servePrompt(
 	handler func(context.Context, *AgentSession, *PromptRequest) (*PromptResponse, error),
 ) func(*AgentConn, context.Context, *inboundRequest, *PromptRequest) (*PromptResponse, error) {
-	return func(c *AgentConn, ctx context.Context, call *inboundRequest, request *PromptRequest) (
+	return func(c *AgentConn, ctx context.Context, _ *inboundRequest, request *PromptRequest) (
 		*PromptResponse, error,
 	) {
 		// The turn is the one registration claimed: a handler that edits its
 		// request cannot redirect the commit to another session.
 		session := request.SessionID
 		response, err := handler(ctx, c.session(session), request)
-		if !c.turns.commit(session, call) {
+		if !c.turns.commit(session) {
 			return response, err
 		}
 		if response == nil {
@@ -398,18 +398,9 @@ func serveCancel(
 	handler func(context.Context, *AgentSession, *CancelNotification),
 ) func(context.Context, *AgentConn, *CancelNotification) {
 	return func(ctx context.Context, c *AgentConn, notification *CancelNotification) {
-		c.cancelTurn(notification.SessionID)
+		c.turns.cancel(notification.SessionID)
 		if handler != nil {
 			handler(ctx, c.session(notification.SessionID), notification)
 		}
-	}
-}
-
-// cancelTurn cancels the context of a session's uncommitted turn. A handler that
-// has not started yet starts already cancelled. It does not answer the prompt:
-// the handler owes that, after any final updates.
-func (c *AgentConn) cancelTurn(session SessionID) {
-	if call, cancellable := c.turns.cancel(session); cancellable {
-		call.cancel()
 	}
 }

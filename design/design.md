@@ -539,7 +539,7 @@ its result reads the cancellation decision and removes the turn under the same
 lock. Writing the response can then overlap the next turn. The writer holds no
 right to change that successor.
 
-Each active turn has its own record. Delayed completion and permission cleanup
+On the client, each active turn has its own record. Delayed completion and permission cleanup
 retain that record rather than looking up a possibly newer turn by session ID.
 Completed turns leave the connection's index after their cancellation writes
 finish; no historical generation counter remains for every session ever seen.
