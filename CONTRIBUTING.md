@@ -136,7 +136,7 @@ clean up files in the supplied checkout, and its dirty files cannot change the
 recorded oracle. The SDK package version is read from the archived source.
 
 **Interop.** `scripts/interop.sh` runs the reference agent as a real subprocess from that isolated archive. Add
-a scenario in `scripts/interop-agent.ts` and `internal/cmd/interop`, then record it with the script. Re-record
+a scenario in `scripts/interop-agent.ts` and `internal/interop`, then record it with the script. Re-record
 when the pin moves.
 
 **Zed.** Recording the agent side against a real editor requires a person to drive Zed. Build an agent and put

@@ -14,7 +14,8 @@ module metadata, then checks the outputs against the original checkout.
 
 ```text
 examples/agent, examples/client -> acp
-internal/cmd/interop            -> acp, jsonrpc
+internal/cmd/interop            -> internal/interop, acp, jsonrpc
+internal/interop                -> acp (reference client scenarios)
 acp                             -> jsonrpc, internal/wire
 jsonrpc, internal/wire          -> internal/jsonnumber
 internal/cmd/schemagen          -> no local packages
@@ -316,3 +317,4 @@ suite and generation check passed on Go 1.27.3.
 | Handle parameters | Fourteen argument types now bind directly to the canonical wire payload. Their 28 independent JSON methods were removed. The metadata example serializes a complete prompt request. Generation, terminal operations, TypeScript transcripts and recorded editor messages passed. |
 | Inbound dispatch | Admission binds the decoded request to its worker. The response registry and worker use the same request envelope. The queue accepts ordered actions. The second route lookup, untyped parameter slot and automatic-answer representation were removed. Both peer callbacks, late permission answers, repeated initialization and shutdown passed the race suite. The live TypeScript transcripts reproduced exactly. |
 | Elicitation scopes | A referenced payload needs a wrapper only when it appears more than once within one union. Both modes now reuse the same two schema scopes. Their constructors leave scope ownership with the sending operation and snapshot the form schema. Agent, callback, example and interop consumers use the new contract. |
+| Reference client | Live recording and offline replay run the same five Go scenarios. The committed messages and observations supply independent expectations. Replay checks the full result, preserves agent-owned response IDs and checks each advertised scenario has its recording. |
