@@ -366,7 +366,8 @@ jobs:
           build_dir=$(mktemp -d)
           trap 'rm -rf -- "$build_dir"' EXIT
           cp go.mod go.sum "$build_dir/"
-          cp -R internal "$build_dir/"
+          mkdir -p "$build_dir/internal/cmd"
+          cp -R internal/cmd/schemagen "$build_dir/internal/cmd/"
           go -C "$build_dir" run ./internal/cmd/schemagen -root "$PWD" -check
 
   cross:

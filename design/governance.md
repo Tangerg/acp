@@ -9,8 +9,8 @@ boundaries.
 ## Package dependencies
 
 These are the production imports within this module. The generator reads files
-and emits source at development time. CI builds it with only the module metadata
-and internal packages, then checks the outputs against the original checkout.
+and emits source at development time. CI builds it from its own package and the
+module metadata, then checks the outputs against the original checkout.
 
 ```text
 examples/agent, examples/client -> acp
@@ -21,7 +21,9 @@ internal/cmd/schemagen          -> no local packages
 internal/jsontest               -> no local packages (test support)
 ```
 
-The compiler checks import cycles. Runtime features live together in the public
+The compiler checks import cycles. Lint checks that the envelope and payload
+codecs stay independent and that production code cannot import the JSON test
+assertions. Runtime features live together in the public
 Go package because session handles, method bindings and generated payload types
 share a protocol. The boundaries below identify where independent changes can
 start within that package.
@@ -169,3 +171,4 @@ points where caller input, ordered delivery or the pinned schema changes hands.
 | Handshake configuration | Each peer owns one configured wire message. A connection selects its authentication offers from the private agent configuration. Construction, offer filtering, repeated initialization and public snapshot tests cover the ownership boundaries. |
 | Extension metadata | Fixed. Invalid raw JSON text could be stored until a later send, and invalid key bytes could change the key on the wire. The metadata owner now validates before replacing data. A failed update and an explicit null are covered by a public contract test. |
 | Object encoding | Typed maps and generated objects share the same JSON member writer. Maps own their sorted traversal, structs own schema order, and both use the same key escaping. Exact-byte and union round-trip tests cover the two paths. |
+| Dependency direction | Lint rejects cross-imports between the envelope and payload codecs and production imports of JSON test assertions. An isolated generator build now has only its own source. Three temporary imports compiled in the full module and failed their respective new checks. |

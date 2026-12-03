@@ -25,6 +25,7 @@ linters:
     - contextcheck
     - copyloopvar
     - decorder
+    - depguard
     - dogsled
     - dupl
     - dupword
@@ -85,6 +86,24 @@ linters:
     - whitespace
 
   settings:
+    depguard:
+      rules:
+        independent-codecs:
+          files:
+            - "**/jsonrpc/*.go"
+            - "**/internal/wire/*.go"
+            - "!$test"
+          deny:
+            - pkg: github.com/Tangerg/acp/internal/wire$
+              desc: JSON-RPC envelopes are independent of ACP payload codecs.
+            - pkg: github.com/Tangerg/acp/jsonrpc$
+              desc: ACP payload codecs are independent of JSON-RPC envelopes.
+        test-support:
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/Tangerg/acp/internal/jsontest$
+              desc: JSON test assertions belong in test files.
     govet:
       enable-all: true
       settings:
