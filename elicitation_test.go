@@ -537,7 +537,7 @@ func TestElicitationURLUsesRFC3986Syntax(t *testing.T) {
 	encode := func(value string) error {
 		_, err := json.Marshal(acp.ElicitationURLMode{
 			ElicitationID: "auth", URL: value,
-			Value: &acp.ElicitationURLModeSession{ElicitationSessionScope: acp.ElicitationSessionScope{SessionID: "s"}},
+			Value: &acp.ElicitationURLModeSession{SessionID: "s"},
 		})
 		return err
 	}

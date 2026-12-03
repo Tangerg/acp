@@ -113,7 +113,11 @@ func (w *ObjectWriter) SetRaw(name string, raw []byte) {
 	if w.err != nil {
 		return
 	}
-	key, _ := json.Marshal(name) // A string always encodes, including an empty property name.
+	key, err := json.Marshal(name)
+	if err != nil {
+		w.err = At(name, err)
+		return
+	}
 	if len(w.buf) == 0 {
 		w.buf = append(w.buf, '{')
 	} else {
