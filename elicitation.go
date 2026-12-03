@@ -168,13 +168,13 @@ func (c *AgentConn) createURLElicitation(
 		return nil, err
 	}
 	response := new(CreateElicitationResponse)
-	reject := func() { reservation.decide(false) }
+	reject := func() { reservation.finish(false) }
 	call, err := c.sendElicitation(ctx, request, parent, func(answer *jsonrpc.Response) error {
 		if decodeErr := decodeResponse(answer, response); decodeErr != nil {
 			reject()
 			return decodeErr
 		}
-		reservation.decide(response.accepted())
+		reservation.finish(response.accepted())
 		return nil
 	}, reject)
 	if err != nil {
@@ -275,7 +275,7 @@ func (c *ClientConn) registerElicitation(call *inboundRequest, request *CreateEl
 	}
 	call.replyReady = func(result any) {
 		response, _ := result.(*CreateElicitationResponse)
-		reservation.decide(response.accepted())
+		reservation.finish(response.accepted())
 	}
 	return registration{}
 }

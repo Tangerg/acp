@@ -248,9 +248,9 @@ ordinary non-matching answer.
 For URL mode, `accept` is consent to start the out-of-band interaction; it does
 not say the page has finished. Decline, cancellation, and failure release the ID
 immediately. An accepted ID remains unique on that connection until the agent
-sends `elicitation/complete`. Completing is optional, so at
-`Limits.OutstandingElicitations` the oldest accepted interaction is forgotten
-rather than refusing new ones.
+sends `elicitation/complete`. Completing is optional. When a new acceptance exceeds
+`Limits.OutstandingElicitations`, it displaces the oldest acceptance. A declined
+or unsent interaction leaves earlier IDs available for completion.
 
 ## Project status
 

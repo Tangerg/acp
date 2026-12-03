@@ -6,6 +6,9 @@ migration instructions.
 
 ## Unreleased
 
+- Declined or unsent URL elicitations preserve earlier accepted IDs at the
+  configured limit. A new acceptance evicts the oldest acceptance.
+
 - Building the module now requires Go 1.27.4 or later. Development and
   reference recording use Node.js 26.
 

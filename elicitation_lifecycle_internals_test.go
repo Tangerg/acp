@@ -65,13 +65,13 @@ func TestURLLifecycleCommitsOnlyAcceptedElicitations(t *testing.T) {
 	if _, outstanding := elicitations.beginCompletion("same"); outstanding {
 		t.Fatal("a provisional elicitation was treated as accepted")
 	}
-	declined.decide(false)
+	declined.finish(false)
 
 	accepted, err := elicitations.reserve("same")
 	if err != nil {
 		t.Fatalf("the declined elicitation did not release its ID: %v", err)
 	}
-	accepted.decide(true)
+	accepted.finish(true)
 	completion, outstanding := elicitations.beginCompletion("same")
 	if !outstanding {
 		t.Fatal("the accepted elicitation was not outstanding")
@@ -80,12 +80,12 @@ func TestURLLifecycleCommitsOnlyAcceptedElicitations(t *testing.T) {
 		t.Fatal("two completions claimed the same elicitation")
 	}
 
-	completion.unsent()
+	completion.finish(true)
 	retry, outstanding := elicitations.beginCompletion("same")
 	if !outstanding {
 		t.Fatal("a completion known not to have been sent could not be retried")
 	}
-	retry.sent()
+	retry.finish(false)
 	if _, err := elicitations.reserve("same"); err != nil {
 		t.Fatalf("a completed elicitation did not release its ID: %v", err)
 	}
@@ -107,9 +107,9 @@ func TestCallerCancellationStillObservesAStateOwningResponse(t *testing.T) {
 	life.mu.Unlock()
 	l := &link{life: life, calls: newCalls(1)}
 	call, beginErr := l.calls.begin(func(*jsonrpc.Response) error {
-		reservation.decide(true)
+		reservation.finish(true)
 		return nil
-	}, func() { reservation.decide(false) })
+	}, func() { reservation.finish(false) })
 	if beginErr != nil {
 		t.Fatal(beginErr)
 	}
@@ -132,43 +132,45 @@ func TestAStaleCompletionCannotChangeAReusedID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first.decide(true)
+	first.finish(true)
 	stale, ok := elicitations.beginCompletion("same")
 	if !ok {
 		t.Fatal("begin first completion")
 	}
-	stale.sent()
+	stale.finish(false)
 
 	second, err := elicitations.reserve("same")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second.decide(true)
-	stale.unsent()
+	second.finish(true)
+	stale.finish(true)
 
 	if !elicitations.receiveCompletion("same") {
 		t.Fatal("the stale transaction changed the newer elicitation")
 	}
 }
 
-// Completing an accepted interaction is optional, so the bound forgets the oldest
-// outstanding one rather than refusing the next elicitation.
-func TestTheOldestOutstandingElicitationIsForgottenAtTheBound(t *testing.T) {
-	elicitations := newURLElicitations(2)
-	for _, id := range []ElicitationID{"first", "second"} {
-		reservation, err := elicitations.reserve(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reservation.decide(true)
+// A completion can overlap another acceptance before its transport reports
+// that it wrote nothing. Restoring its original age keeps the newer ID live.
+func TestUnsentURLCompletionPreservesAcceptanceOrder(t *testing.T) {
+	registry := newURLElicitations(1)
+	original, err := registry.reserve("original")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := elicitations.reserve("third"); err != nil {
-		t.Fatalf("a new elicitation was refused at the bound: %v", err)
+	original.finish(true)
+	next, err := registry.reserve("next")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if elicitations.receiveCompletion("first") {
-		t.Fatal("the oldest outstanding elicitation was not the one forgotten")
+	completion, ok := registry.beginCompletion("original")
+	if !ok {
+		t.Fatal("a provisional create displaced the original interaction")
 	}
-	if !elicitations.receiveCompletion("second") {
-		t.Fatal("a newer outstanding elicitation was forgotten")
+	next.finish(true)
+	completion.finish(true)
+	if registry.receiveCompletion("original") || !registry.receiveCompletion("next") {
+		t.Fatal("a failed completion displaced the more recently accepted interaction")
 	}
 }

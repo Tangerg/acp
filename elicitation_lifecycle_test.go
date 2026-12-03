@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tangerg/acp"
 )
@@ -230,68 +231,74 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 	}
 }
 
-// The bound on outstanding URL elicitations comes from the connection's own
-// Limits. Reaching it forgets the oldest accepted interaction rather than
-// refusing the next or ending the connection, because completing one is
-// optional and a forgotten identifier only loses its late completion.
-//
-// Driven through the public API on purpose. The reservation reads the bound from
-// the connection that resolved it, and a test that supplied its own would pass
-// with that wiring removed.
-func TestTheOutstandingURLElicitationBoundIsTheConfiguredOne(t *testing.T) {
+func TestOutstandingURLBoundRetainsOnlyAcceptedInteractions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	limit := acp.Limits{OutstandingElicitations: 1}
+	finished := make(chan acp.ElicitationID, 2)
 	client, err := acp.NewClient(&acp.ClientConfig{
+		Limits:            limit,
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			URL: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationURLMode,
+			URL: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest,
+				page *acp.ElicitationURLMode,
 			) (*acp.CreateElicitationResponse, error) {
+				if page.ElicitationID == "declined" {
+					return &acp.CreateElicitationResponse{Value: &acp.CreateElicitationResponseDecline{}}, nil
+				}
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
+			},
+			Complete: func(_ context.Context, _ *acp.ClientConn, n *acp.CompleteElicitationNotification) {
+				finished <- n.ElicitationID
 			},
 		},
 	})
 	if err != nil {
-		t.Fatalf("NewClient: %v", err)
+		t.Fatal(err)
 	}
-
-	var first, second error
-	agent, err := acp.NewAgent(&acp.AgentConfig{
-		Limits:     acp.Limits{OutstandingElicitations: 1},
-		NewSession: openTestSession,
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
-			elicit := func(id acp.ElicitationID) error {
-				_, refused := session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", id, "https://example.invalid/sign-in"))
-				return refused
-			}
-			first = elicit("elicit-1")
-			second = elicit("elicit-2")
-			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
-		},
+	opened := make(chan *acp.AgentSession, 1)
+	agent := openingAgentWith(t, limit, openTestSession, func(_ context.Context, session *acp.AgentSession) {
+		opened <- session
 	})
-	if err != nil {
-		t.Fatalf("NewAgent: %v", err)
+	connectAndOpen(t, client, agent)
+	var session *acp.AgentSession
+	select {
+	case session = <-opened:
+	case <-ctx.Done():
+		t.Fatal("session did not open")
+	}
+	create := func(id acp.ElicitationID) {
+		t.Helper()
+		if _, err := session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", id, "https://example.invalid/")); err != nil {
+			t.Fatalf("create %q: %v", id, err)
+		}
+	}
+	complete := func(id acp.ElicitationID) error {
+		return session.Conn().CompleteElicitation(ctx, &acp.CompleteElicitationNotification{ElicitationID: id})
 	}
 
-	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
-		t.Fatalf("Prompt: %v", err)
+	create("original")
+	create("declined")
+	if err := complete("original"); err != nil {
+		t.Fatalf("decline displaced the accepted interaction: %v", err)
 	}
-
-	if first != nil {
-		t.Fatalf("the first elicitation was refused within the bound: %v", first)
+	create("older")
+	create("newer")
+	if err := complete("older"); err == nil || !strings.Contains(err.Error(), "not outstanding") {
+		t.Fatalf("complete evicted interaction: %v", err)
 	}
-	// Completing an accepted interaction is optional, so the bound forgets the
-	// oldest outstanding one rather than refusing the next.
-	if second != nil {
-		t.Fatalf("the elicitation past the bound was refused: %v", second)
+	if err := complete("newer"); err != nil {
+		t.Fatalf("complete newest interaction: %v", err)
 	}
-
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
-		t.Fatalf("the connection did not survive reaching the bound: %v", err)
+	for _, want := range []acp.ElicitationID{"original", "newer"} {
+		select {
+		case got := <-finished:
+			if got != want {
+				t.Fatalf("client completed %q, want %q", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatalf("client did not receive completion for %q", want)
+		}
 	}
 }

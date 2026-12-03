@@ -309,14 +309,9 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 	if !outstanding {
 		return fmt.Errorf("acp: elicitation %q is not outstanding on this connection", params.ElicitationID)
 	}
-	if err := c.notify(ctx, methodElicitationComplete, params); err != nil {
-		if !c.life.ended() {
-			completion.unsent()
-		}
-		return err
-	}
-	completion.sent()
-	return nil
+	err := c.notify(ctx, methodElicitationComplete, params)
+	completion.finish(err != nil && !c.life.ended())
+	return err
 }
 
 // The close applies to the turn preceding it on the wire. By the time the

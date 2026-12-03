@@ -761,11 +761,13 @@ because their late answer may still own a resource or protocol state.
 Taking an answer out of the registry also ends the need for remote cancellation.
 A waiter can leave while the delivery loop is publishing the answer locally.
 
-The URL bound is different again, because the protocol makes
-`elicitation/complete` optional: an honest agent may never send it. Refusing new
-elicitations once the bound filled would let a long session break itself, so the
-oldest accepted interaction is forgotten instead, which costs only the duplicate
-check for an identifier that old.
+An accepted URL can outlive its create request because the protocol makes
+`elicitation/complete` optional. A new acceptance over the limit displaces
+the oldest acceptance. A create or completion in progress reserves its ID
+until its outcome is known. Once the active count reaches the same limit,
+new creates return `ErrLimitExceeded`. Completions
+can still proceed, so the application can retire existing interactions.
+Together these rules bound the two sets to twice the configured limit.
 
 These counts bound how much state a peer can create. They are not memory proofs
 because one legal message can still be large.
