@@ -13,6 +13,47 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
+func TestReopenedSessionUsesTheIdentitySentToTheAgent(t *testing.T) {
+	const original acp.SessionID = "original"
+	load := &acp.LoadSessionRequest{Cwd: "/w", SessionID: original}
+	resume := &acp.ResumeSessionRequest{Cwd: "/w", SessionID: original}
+	agent, err := acp.NewAgent(&acp.AgentConfig{
+		NewSession: openTestSession,
+		Prompt: func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
+			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+		},
+		LoadSession: func(_ context.Context, session *acp.AgentSession, _ *acp.LoadSessionRequest) (*acp.LoadSessionResponse, error) {
+			if session.ID() != original {
+				t.Errorf("agent loaded %q, want %q", session.ID(), original)
+			}
+			load.SessionID = "next"
+			return &acp.LoadSessionResponse{}, nil
+		},
+		ResumeSession: func(_ context.Context, session *acp.AgentSession, _ *acp.ResumeSessionRequest) (*acp.ResumeSessionResponse, error) {
+			if session.ID() != original {
+				t.Errorf("agent resumed %q, want %q", session.ID(), original)
+			}
+			resume.SessionID = "next"
+			return &acp.ResumeSessionResponse{}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := connectPeers(t, testClient(t), agent)
+	loaded, _, err := conn.LoadSession(t.Context(), load)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed, _, err := conn.ResumeSession(t.Context(), resume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ID() != original || resumed.ID() != original {
+		t.Fatalf("load and resume returned %q and %q, want %q", loaded.ID(), resumed.ID(), original)
+	}
+}
+
 func TestSessionRetirementBelongsToTheResponseRatherThanItsWaiter(t *testing.T) {
 	for _, operation := range []string{"close", "delete"} {
 		t.Run(operation, func(t *testing.T) {

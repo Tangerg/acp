@@ -6,6 +6,9 @@ migration instructions.
 
 ## Unreleased
 
+- Loading or resuming a session returns a handle for the ID sent on the wire,
+  including when the original input is reused after delivery.
+
 - A response with a readable ID and an incorrect or missing JSON-RPC version
   now fails the call it answers. Other calls on the connection remain usable.
 - An in-memory transport writer can reuse its envelope and payload buffers

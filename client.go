@@ -277,11 +277,7 @@ func (c *ClientConn) LoadSession(ctx context.Context, params *LoadSessionRequest
 	if params == nil {
 		params = new(LoadSessionRequest)
 	}
-	response, err := callFor[LoadSessionResponse](ctx, &c.connection, methodSessionLoad, params)
-	if err != nil {
-		return nil, nil, err
-	}
-	return c.session(params.SessionID), response, nil
+	return reopenSession[LoadSessionResponse](ctx, c, methodSessionLoad, params)
 }
 
 // ResumeSession reopens a session the agent still has, without replaying it.
@@ -294,11 +290,16 @@ func (c *ClientConn) ResumeSession(
 	if params == nil {
 		params = new(ResumeSessionRequest)
 	}
-	response, err := callFor[ResumeSessionResponse](ctx, &c.connection, methodSessionResume, params)
+	return reopenSession[ResumeSessionResponse](ctx, c, methodSessionResume, params)
+}
+
+func reopenSession[Response any](ctx context.Context, c *ClientConn, method string, params sessionScoped) (*ClientSession, *Response, error) {
+	id := params.sessionID()
+	response, err := callFor[Response](ctx, &c.connection, method, params)
 	if err != nil {
 		return nil, nil, err
 	}
-	return c.session(params.SessionID), response, nil
+	return c.session(id), response, nil
 }
 
 // ListSessions reports one page of the sessions the agent has stored. A response

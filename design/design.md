@@ -502,7 +502,8 @@ fail at runtime, which is a worse place to find out.
 
 Operations return both the response and the handle when the response contains
 more than an identifier. For example, `session/new` also returns modes,
-configuration options, and `_meta`.
+configuration options, and `_meta`. A new session gets its identity from the
+agent's response. A load or resume gets it from the request at send time.
 
 A close or delete answered resource-not-found leaves the same end state as a
 successful one, so it is reported as success, as the reference implementation

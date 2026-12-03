@@ -153,3 +153,16 @@ The investigations above are closed. Native Linux and Windows race execution
 remains with hosted CI. A schema pin change reopens the routing, bound-type and
 oracle checks. A change to subprocess shutdown reopens verification of signal
 handling and inherited pipes on each native platform.
+
+## Session, admission and generation review
+
+Starting at `f6e1bb9`, generation and the uncached race suite passed. The
+package and ownership maps above cover this pass. The working queue follows the
+points where caller input, ordered delivery or the pinned schema changes hands.
+
+| Area | Progress and regression evidence |
+| --- | --- |
+| Session reopening | Fixed. In the public two-peer test the agent reopened `original` while both client methods returned `next`. Both now take the handle identity from the request at send time. |
+| Ordered admission | Trace close, prompt and authentication across the delivery and handler goroutines. |
+| Permission offers | Trace which option IDs remain eligible from admission through the eventual UI answer. |
+| Handshake and generation | Check configuration snapshots and the planner's representation of required properties against their owners. |
