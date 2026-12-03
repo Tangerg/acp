@@ -204,6 +204,9 @@ func (p *planner) valueType(schema *Schema) (*ValueType, error) {
 	if ref := schema.SoleRef(); ref != "" {
 		return p.refValueType(ref)
 	}
+	if schema.Ref != "" || len(schema.AllOf) > 0 || len(schema.Arms()) > 0 {
+		return nil, fmt.Errorf("unimplemented property shape: keywords %v", schema.Keywords)
+	}
 
 	switch base := schema.Type.Base(); base {
 	case jsonString:

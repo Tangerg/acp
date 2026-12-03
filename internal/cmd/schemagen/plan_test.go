@@ -109,6 +109,24 @@ func TestThePlannerRefusesPropertyShapesItDoesNotImplement(t *testing.T) {
 			why:    "there is no element type to generate",
 		},
 		{
+			name:   "a nullable alternative with its own values",
+			schema: `{"anyOf":[{"$ref":"#/$defs/SessionId"},{"type":["integer","null"]}]}`,
+			wants:  "unimplemented property shape",
+			why:    "a session identifier cannot represent the integer arm",
+		},
+		{
+			name:   "a reference narrowed by a sibling",
+			schema: `{"$ref":"#/$defs/SessionId","type":"string","minLength":2}`,
+			wants:  "unimplemented property shape",
+			why:    "the referenced identifier does not enforce the tighter length",
+		},
+		{
+			name:   "a narrowed reference inside allOf",
+			schema: `{"allOf":[{"$ref":"#/$defs/SessionId","minLength":2}]}`,
+			wants:  "unimplemented property shape",
+			why:    "unwrapping a reference must preserve constraints on the referenced value",
+		},
+		{
 			name:   "an integer with no format",
 			schema: `{"type":"integer"}`,
 			wants:  "unimplemented format",

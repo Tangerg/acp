@@ -147,27 +147,43 @@ func (s *Schema) RefName() string {
 	return name
 }
 
-// SoleRef unwraps the two spellings the schema uses to say "this property is
-// one of these definitions": a single-element allOf, and an anyOf of a $ref and
-// null. Both are how a $ref carries a description of its own.
-func (s *Schema) SoleRef() string {
-	if name := s.RefName(); name != "" {
-		return name
-	}
-	if len(s.AllOf) == 1 && len(s.AnyOf) == 0 && len(s.OneOf) == 0 {
-		return s.AllOf[0].RefName()
-	}
-	var refs []string
-	for _, arm := range s.AnyOf {
-		if arm.Type.Has(jsonNull) && arm.RefName() == "" {
-			continue
-		}
-		refs = append(refs, arm.RefName())
-	}
-	if len(refs) == 1 && refs[0] != "" && len(s.AllOf) == 0 && len(s.OneOf) == 0 {
-		return refs[0]
+// A reference may carry documentation and a field default. Any additional
+// constraint would require a codec of its own.
+func (s *Schema) directRef() string {
+	if s.hasOnlyConstraints("$ref", "default") {
+		return s.RefName()
 	}
 	return ""
+}
+
+func (s *Schema) isNullOnly() bool {
+	return len(s.Type) == 1 && s.Type[0] == jsonNull && s.hasOnlyConstraints("type", "default")
+}
+
+// SoleRef unwraps a direct reference, a single-element allOf, or a reference
+// with null alternatives. Field planning accounts separately for nullability.
+func (s *Schema) SoleRef() string {
+	if name := s.directRef(); name != "" {
+		return name
+	}
+	if len(s.AllOf) == 1 && s.hasOnlyConstraints("allOf", "default") {
+		return s.AllOf[0].directRef()
+	}
+	if !s.hasOnlyConstraints("anyOf", "default") {
+		return ""
+	}
+	var ref string
+	for _, arm := range s.AnyOf {
+		if arm.isNullOnly() {
+			continue
+		}
+		name := arm.directRef()
+		if name == "" || ref != "" {
+			return ""
+		}
+		ref = name
+	}
+	return ref
 }
 
 // Arms returns the union arms, whichever keyword spells them. The keyword decides

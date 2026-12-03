@@ -107,7 +107,7 @@ func (s *Schema) armPayload() string {
 	if len(s.AllOf) != 1 {
 		return ""
 	}
-	return s.AllOf[0].RefName()
+	return s.AllOf[0].directRef()
 }
 
 // armTag is the string constant an arm pins its union's discriminant to, or the
@@ -128,7 +128,7 @@ func (s *Schema) armTag(discriminant string) (string, error) {
 // arm a value without a discriminant belongs to.
 func (s *Schema) isUntagged(discriminant string) bool {
 	property, declared := s.Properties[discriminant]
-	return declared && len(property.Const) == 0 && property.Type.Base() == "" && property.Type.Has(jsonNull)
+	return declared && property.isNullOnly()
 }
 
 // isCatchAll reports the open arm: the one whose `not` clause excludes the known

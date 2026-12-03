@@ -141,7 +141,7 @@ func (p *planner) planValueUnion(def *Def, arms []*Schema) error {
 			Ident:  allocated.ident,
 			Doc:    armDoc(allocated.goType, "one arm of "+def.GoName, arm.Description),
 		}
-		if arm.Type.Base() == "" && arm.Type.Has(jsonNull) {
+		if arm.isNullOnly() {
 			armDef.Body = nullArmBody{}
 			p.add(armDef)
 			body.Arms = append(body.Arms, &Arm{GoType: allocated.goType, IsNull: true})
@@ -238,9 +238,9 @@ func (p *planner) planKnownArm(
 		if payload == "" {
 			return errors.New("a union arm with allOf must carry a single referenced payload")
 		}
-		target, err := p.plan(payload)
-		if err != nil {
-			return fmt.Errorf("%s%s: %w", definitionPointer, payload, err)
+		target, planErr := p.plan(payload)
+		if planErr != nil {
+			return fmt.Errorf("%s%s: %w", definitionPointer, payload, planErr)
 		}
 		if payloadErr := checkArmPayload(target, discriminant, common); payloadErr != nil {
 			return payloadErr
