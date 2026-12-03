@@ -140,21 +140,20 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 // handlers. A handler that is not set leaves its method unbound.
 func (a *AgentConfig) methods() map[string]*methodBinding[*AgentConn] {
 	return map[string]*methodBinding[*AgentConn]{
-		methodInitialize: {
-			decode:   decoderFor[InitializeRequest],
-			register: (*AgentConn).registerInitialize,
-		},
-		methodAuthenticate:           handled(a.Authenticate).registeredBy((*AgentConn).registerAuthenticate),
+		methodInitialize: bindRequest(func(d *dispatch[*AgentConn], _ *inboundRequest, request *InitializeRequest) registration {
+			return d.conn.registerInitialize(request)
+		}),
+		methodAuthenticate:           admitted(a.Authenticate, (*AgentConn).registerAuthenticate),
 		methodLogout:                 handled(a.Logout),
-		methodSessionNew:             handled(a.NewSession).registeredBy(opensSession(a.SessionOpened)),
+		methodSessionNew:             admitted(a.NewSession, opensSession[NewSessionRequest](a.SessionOpened)),
 		methodSessionList:            handled(a.ListSessions),
-		methodSessionLoad:            handledInSession(a.LoadSession).registeredBy(opensSession(a.SessionOpened)),
-		methodSessionResume:          handledInSession(a.ResumeSession).registeredBy(opensSession(a.SessionOpened)),
-		methodSessionSetMode:         handledInSession(a.SetMode),
-		methodSessionSetConfigOption: handledInSession(a.SetConfigOption),
-		methodSessionDelete:          handledInSession(a.DeleteSession),
-		methodSessionClose:           handledInSession(a.CloseSession).registeredBy((*AgentConn).registerCloseSession),
-		methodSessionPrompt:          answering(servePrompt(a.Prompt)).registeredBy((*AgentConn).registerPrompt),
+		methodSessionLoad:            admitted(inSession(a.LoadSession), opensSession[LoadSessionRequest](a.SessionOpened)),
+		methodSessionResume:          admitted(inSession(a.ResumeSession), opensSession[ResumeSessionRequest](a.SessionOpened)),
+		methodSessionSetMode:         handled(inSession(a.SetMode)),
+		methodSessionSetConfigOption: handled(inSession(a.SetConfigOption)),
+		methodSessionDelete:          handled(inSession(a.DeleteSession)),
+		methodSessionClose:           admitted(inSession(a.CloseSession), (*AgentConn).registerCloseSession),
+		methodSessionPrompt:          admitted(servePrompt(a.Prompt), (*AgentConn).registerPrompt),
 		methodSessionCancel:          notified(serveCancel(a.Cancel)),
 	}
 }
@@ -174,15 +173,15 @@ func (a *AgentConfig) resolveCapabilities(serves func(method string) bool) (Agen
 // that opened runs once the answer is on the wire. A load or resume names its
 // session on the wire, read here before a handler could edit its request;
 // session/new learns it only from the answer.
-func opensSession(
+func opensSession[Request any](
 	opened func(context.Context, *AgentSession),
-) func(*AgentConn, *inboundRequest) registration {
+) func(*AgentConn, *inboundRequest, *Request) registration {
 	if opened == nil {
 		return nil
 	}
-	return func(c *AgentConn, call *inboundRequest) registration {
+	return func(c *AgentConn, _ *inboundRequest, request *Request) registration {
 		var session SessionID
-		if named, ok := call.params.(sessionScoped); ok {
+		if named, ok := any(request).(sessionScoped); ok {
 			session = named.sessionID()
 		}
 		return registration{finished: func(written any) {
@@ -197,21 +196,17 @@ func opensSession(
 	}
 }
 
-// handledInSession binds a session-scoped request to a handler given the
+// inSession adapts a session-scoped request to a handler given the
 // session's handle, or to nothing when the handler is not set.
-func handledInSession[Request any, Scoped interface {
-	*Request
-	sessionScoped
-}, Response any](
-	handler func(context.Context, *AgentSession, Scoped) (*Response, error),
-) *methodBinding[*AgentConn] {
+func inSession[Request sessionScoped, Response any](
+	handler func(context.Context, *AgentSession, Request) (*Response, error),
+) func(context.Context, *AgentConn, Request) (*Response, error) {
 	if handler == nil {
 		return nil
 	}
-	return answering(func(c *AgentConn, ctx context.Context, _ *inboundRequest, request *Request) (*Response, error) {
-		scoped := Scoped(request)
-		return handler(ctx, c.session(scoped.sessionID()), scoped)
-	})
+	return func(ctx context.Context, c *AgentConn, request Request) (*Response, error) {
+		return handler(ctx, c.session(request.sessionID()), request)
+	}
 }
 
 // Connect accepts a connection and returns once its read loop runs, before the
@@ -294,10 +289,10 @@ func (c *AgentConn) CreateElicitation(
 	}
 	// The schema defines this scope as tied to a request outside a session, so a
 	// session-scoped request elicits through its session instead.
-	if descriptor, standard := standardMethods[call.method]; standard && descriptor.requiresSessionID {
-		return nil, fmt.Errorf("acp: %q is scoped to a session; use AgentSession.CreateElicitation", call.method)
+	if descriptor, standard := standardMethods[call.Method]; standard && descriptor.requiresSessionID {
+		return nil, fmt.Errorf("acp: %q is scoped to a session; use AgentSession.CreateElicitation", call.Method)
 	}
-	return c.createElicitation(ctx, params, requestScope{request: call.id}, call)
+	return c.createElicitation(ctx, params, requestScope{request: call.ID}, call)
 }
 
 // CompleteElicitation says an accepted URL interaction is finished. It fails for
@@ -326,8 +321,8 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 
 // The close applies to the turn preceding it on the wire. By the time the
 // application's close handler runs, another prompt may already own the session.
-func (c *AgentConn) registerCloseSession(call *inboundRequest) registration {
-	c.turns.cancel(paramsOf[CloseSessionRequest](call).SessionID)
+func (c *AgentConn) registerCloseSession(_ *inboundRequest, request *CloseSessionRequest) registration {
+	c.turns.cancel(request.SessionID)
 	return registration{}
 }
 
@@ -335,20 +330,21 @@ func (c *AgentConn) registerCloseSession(call *inboundRequest) registration {
 // initialize is judged against what it settled. The agreement is accepted before
 // the answer is written but opened for this side's own sends only once the
 // answer is on the wire. A later initialize renegotiates.
-func (c *AgentConn) registerInitialize(call *inboundRequest) registration {
-	request := paramsOf[InitializeRequest](call)
+func (c *AgentConn) registerInitialize(request *InitializeRequest) registration {
 	response := c.agent.initializeResponse
 	response.AuthMethods = authenticationMethods(response.AuthMethods).offeredTo(request.ClientCapabilities)
 	c.negotiation.accept(request, &response)
-	return answeredThen(&response, func(written any) {
+	entry := answered(&response, nil)
+	entry.finished = func(written any) {
 		if written != nil {
 			c.negotiation.open()
 		}
-	})
+	}
+	return entry
 }
 
-func (c *AgentConn) registerAuthenticate(call *inboundRequest) registration {
-	method := paramsOf[AuthenticateRequest](call).MethodID
+func (c *AgentConn) registerAuthenticate(_ *inboundRequest, request *AuthenticateRequest) registration {
+	method := request.MethodID
 	if err := c.negotiation.agreed().authenticates(method); err != nil {
 		return answered(nil, newError(ErrorCodeInvalidParams, "%s", err))
 	}
@@ -359,8 +355,8 @@ func (c *AgentConn) registerAuthenticate(call *inboundRequest) registration {
 // follows the prompt on the wire finds the turn even before its handler starts.
 // The turn is committed when its answer is chosen, because the peer can receive
 // the answer and send its next prompt before the write returns.
-func (c *AgentConn) registerPrompt(call *inboundRequest) registration {
-	session := paramsOf[PromptRequest](call).SessionID
+func (c *AgentConn) registerPrompt(call *inboundRequest, request *PromptRequest) registration {
+	session := request.SessionID
 	if !c.turns.claim(session, call.cancel) {
 		return answered(nil, newError(ErrorCodeInvalidRequest,
 			"session %s already has a prompt in flight, and session/cancel names no turn", session))
@@ -373,8 +369,8 @@ func (c *AgentConn) registerPrompt(call *inboundRequest) registration {
 // error, and the protocol warns against relaying that as -32603.
 func servePrompt(
 	handler func(context.Context, *AgentSession, *PromptRequest) (*PromptResponse, error),
-) func(*AgentConn, context.Context, *inboundRequest, *PromptRequest) (*PromptResponse, error) {
-	return func(c *AgentConn, ctx context.Context, _ *inboundRequest, request *PromptRequest) (
+) func(context.Context, *AgentConn, *PromptRequest) (*PromptResponse, error) {
+	return func(ctx context.Context, c *AgentConn, request *PromptRequest) (
 		*PromptResponse, error,
 	) {
 		// The turn is the one registration claimed: a handler that edits its

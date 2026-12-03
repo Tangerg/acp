@@ -633,9 +633,11 @@ negotiated grant before invoking the bound handler.
 The read loop handles JSON-RPC request cancellation immediately. Both peers
 judge the remaining requests and notifications once in wire order. The
 dispatcher checks handshake state, method name, message shape, serving side
-and capability, then decodes the parameters. A registration can choose the
-answer during this ordered stage. Requests dispatched to application handlers use the same
-binding constructor to enforce a response or an error.
+and capability. Its selected binding decodes the parameters and gives the worker
+a function for that request. The function captures either an immediate answer or
+the typed handler and its arguments. The worker checks its right to answer before
+running it. For an application response, the binding checks the negotiated
+capabilities in effect when the handler returns.
 
 Only the reader can signal that no more messages will enter the queue. Closing
 the transport may race a successful read whose response has not yet been queued.

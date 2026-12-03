@@ -18,17 +18,9 @@ import "sync"
 // connection instead.
 type queue struct {
 	mu      sync.Mutex
-	pending []delivery
+	pending []func()
 	wake    chan struct{}
 	limit   int
-}
-
-// A delivery is one queued message: a [*jsonrpc.Request], a [*jsonrpc.Response],
-// or a [*malformedResponse]. call is the inbound record of a request that expects
-// a response, and nil otherwise.
-type delivery struct {
-	message any
-	call    *inboundRequest
 }
 
 func newQueue(limit int) *queue {
@@ -37,13 +29,13 @@ func newQueue(limit int) *queue {
 
 // push queues a message, refusing it when the queue is full. A refusal is the
 // connection's to act on.
-func (q *queue) push(pending delivery) error {
+func (q *queue) push(deliver func()) error {
 	q.mu.Lock()
 	if len(q.pending) >= q.limit {
 		q.mu.Unlock()
 		return limitError(errTooManyQueued, q.limit)
 	}
-	q.pending = append(q.pending, pending)
+	q.pending = append(q.pending, deliver)
 	q.mu.Unlock()
 
 	select {
@@ -54,7 +46,7 @@ func (q *queue) push(pending delivery) error {
 	return nil
 }
 
-func (q *queue) take() []delivery {
+func (q *queue) take() []func() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	batch := q.pending

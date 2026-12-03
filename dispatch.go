@@ -2,7 +2,6 @@ package acp
 
 import (
 	"context"
-	"fmt"
 	"maps"
 
 	"github.com/Tangerg/acp/jsonrpc"
@@ -50,93 +49,58 @@ type dispatch[Conn any] struct {
 	negotiation *negotiation
 }
 
-// judge decides in wire order whether this side serves an inbound message, and
-// decodes its params once. It returns the method's row, or nil for a method the
-// specification does not define, whose params stay raw. A bound method can
-// apply its own ordered admission rules during registration.
-func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], any, *Error) {
+// judge selects the binding under the agreement at this point in wire order.
+// An extension has no standard binding and keeps its raw parameters.
+func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], *Error) {
 	method := request.Method
 	agreed := d.negotiation.agreed()
 	// Anything else served before initialize would be served under capabilities
 	// nobody has exchanged.
 	if agreed == nil && method != methodInitialize {
-		return nil, nil, newError(ErrorCodeInvalidRequest, "method %q arrived before initialize", method)
+		return nil, newError(ErrorCodeInvalidRequest, "method %q arrived before initialize", method)
 	}
 	descriptor, standard := standardMethods[method]
 	if !standard {
-		return nil, request.Params, nil
+		return nil, nil
 	}
 	switch {
 	case request.IsCall() && descriptor.shape == shapeNotification:
-		return nil, nil, newError(ErrorCodeMethodNotFound, "method %q is a notification and has no request form", method)
+		return nil, newError(ErrorCodeMethodNotFound, "method %q is a notification and has no request form", method)
 	case !request.IsCall() && descriptor.shape == shapeRequest:
-		return nil, nil, newError(ErrorCodeMethodNotFound, "method %q is a request and arrived without an id", method)
+		return nil, newError(ErrorCodeMethodNotFound, "method %q is a request and arrived without an id", method)
 	case descriptor.side != d.serving && descriptor.side != sideProtocol:
-		return nil, nil, newError(ErrorCodeMethodNotFound, "method %q is served by the other peer", method)
+		return nil, newError(ErrorCodeMethodNotFound, "method %q is served by the other peer", method)
 	}
 	if agreed != nil {
 		if refusal := agreed.refusesInbound(method); refusal != nil {
-			return nil, nil, refusal
+			return nil, refusal
 		}
 	}
 	binding, bound := d.methods[method]
 	if !bound {
-		return nil, nil, methodNotImplemented(method)
+		return nil, methodNotImplemented(method)
 	}
-	params, err := binding.decode(request.Params)
-	if err != nil {
-		return nil, nil, newError(ErrorCodeInvalidParams, "params for method %q are invalid: %s", method, err)
-	}
-	return binding, params, nil
+	return binding, nil
 }
 
-func (d *dispatch[Conn]) register(call *inboundRequest, request *jsonrpc.Request) registration {
-	binding, params, refusal := d.judge(request)
+func (d *dispatch[Conn]) register(call *inboundRequest) registration {
+	binding, refusal := d.judge(&call.Request)
 	switch {
 	case refusal != nil:
 		return answered(nil, refusal)
-	case binding == nil && (d.callFallback == nil || !reservedForExtensions(request.Method)):
-		return answered(nil, methodNotImplemented(request.Method))
+	case binding != nil:
+		return binding.request(d, call)
+	case d.callFallback == nil || !reservedForExtensions(call.Method):
+		return answered(nil, methodNotImplemented(call.Method))
 	}
-	call.params = params
-	if binding != nil && binding.register != nil {
-		return binding.register(d.conn, call)
-	}
-	return registration{}
-}
-
-// serve runs a dispatched call and holds its response to the agreement, which
-// covers responses whose caller has already stopped waiting.
-func (d *dispatch[Conn]) serve(ctx context.Context, call *inboundRequest) (any, error) {
-	binding, standard := d.methods[call.method]
-	if !standard {
-		return d.serveExtension(ctx, call)
-	}
-	response, err := binding.serve(d.conn, ctx, call)
-	if err != nil {
-		return nil, err
-	}
-	if checked, ok := response.(outboundChecked); ok {
-		if invalid := checked.checkOutbound(d.negotiation.agreed()); invalid != nil {
-			return nil, fmt.Errorf("acp: the handler for %q returned a response the negotiated capabilities "+
-				"do not permit: %w", call.method, invalid)
+	extension := &ExtRequest{Method: call.Method, Params: call.Params}
+	return registration{run: func() (any, error) {
+		result, err := d.callFallback(call.ctx, d.conn, extension)
+		if result == nil && err == nil {
+			return struct{}{}, nil
 		}
-	}
-	return response, nil
-}
-
-// serveExtension hands an extension request to its fallback. An extension may
-// have nothing to say, and its response is whatever the peers agreed on,
-// including an empty object.
-func (d *dispatch[Conn]) serveExtension(ctx context.Context, call *inboundRequest) (any, error) {
-	result, err := d.callFallback(ctx, d.conn, &ExtRequest{Method: call.method, Params: rawParamsOf(call)})
-	if err != nil {
-		return nil, err
-	}
-	if result == nil {
-		return struct{}{}, nil
-	}
-	return result, nil
+		return result, err
+	}}
 }
 
 // serveNotification handles one notification on the ordered delivery loop. One
@@ -144,12 +108,12 @@ func (d *dispatch[Conn]) serveExtension(ctx context.Context, call *inboundReques
 // also keeps today's fallback from claiming tomorrow's standard notification. A
 // standard one it refuses is returned to be logged.
 func (d *dispatch[Conn]) serveNotification(ctx context.Context, request *jsonrpc.Request) error {
-	binding, params, refusal := d.judge(request)
+	binding, refusal := d.judge(request)
 	switch {
 	case refusal != nil:
 		return refusal
 	case binding != nil:
-		binding.notify(d.conn, ctx, params)
+		return binding.notify(ctx, d.conn, request)
 	case d.notifyFallback != nil && reservedForExtensions(request.Method):
 		d.notifyFallback(ctx, d.conn, &ExtNotification{Method: request.Method, Params: request.Params})
 	}

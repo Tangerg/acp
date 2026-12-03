@@ -337,8 +337,7 @@ func elicitationModeOf(value CreateElicitationRequestValue) (elicitationMode, bo
 
 // registerElicitation checks the advertised mode before reserving a URL ID or
 // starting a handler. A client can offer a subset of the modes it implements.
-func (c *ClientConn) registerElicitation(call *inboundRequest) registration {
-	request := paramsOf[CreateElicitationRequest](call)
+func (c *ClientConn) registerElicitation(call *inboundRequest, request *CreateElicitationRequest) registration {
 	if mode, known := elicitationModeOf(request.Value); known && !mode.advertised(c.negotiation.agreed()) {
 		return answered(nil, mode.refusedInbound())
 	}
@@ -364,8 +363,8 @@ func (c *ClientConn) registerElicitation(call *inboundRequest) registration {
 // compiled before the handler sees it and the handler's answer is held to it.
 func serveElicitation(
 	handlers ElicitationHandlers,
-) func(*ClientConn, context.Context, *inboundRequest, *CreateElicitationRequest) (*CreateElicitationResponse, error) {
-	return func(c *ClientConn, ctx context.Context, _ *inboundRequest, request *CreateElicitationRequest) (
+) func(context.Context, *ClientConn, *CreateElicitationRequest) (*CreateElicitationResponse, error) {
+	return func(ctx context.Context, c *ClientConn, request *CreateElicitationRequest) (
 		*CreateElicitationResponse, error,
 	) {
 		switch mode := request.Value.(type) {

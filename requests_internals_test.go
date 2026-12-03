@@ -34,7 +34,7 @@ func TestCancellationAppliesToResponseEncodingFailures(t *testing.T) {
 			}
 			defer call.finish()
 			if test.cancelled {
-				conn.requests.cancel(call.id)
+				conn.requests.cancel(call.ID)
 			}
 			written := conn.respond(call, test.result, nil)
 			response := (<-stream.observed).(*jsonrpc.Response)
@@ -73,7 +73,7 @@ func TestAnAutomaticResponseRetainsItsRequestUntilTheWriteSettles(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		conn.deliverCall(call, request)
+		conn.deliverCall(call)
 		<-barrier.entered
 		synctest.Wait()
 		select {
@@ -232,7 +232,7 @@ func (*observedResponseStream) Close() error { return nil }
 func TestConcurrentTurnCancellationsRetainTheSamePermissionObligations(t *testing.T) {
 	var turns clientTurns
 	turn, _ := turns.begin(t.Context(), "session")
-	permission := &inboundRequest{id: jsonrpc.Int64ID(1)}
+	permission := new(inboundRequest)
 	turns.registerPermission("session", permission)
 	first := turns.beginCancellation("session")
 	second := turns.beginCancellation("session")

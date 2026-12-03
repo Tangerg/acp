@@ -34,10 +34,10 @@ func TestURLCreateDecisionIsVisibleDuringItsResponseWrite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			conn.deliverCall(call, request)
+			conn.deliverCall(call)
 			response := (<-stream.observed).(*jsonrpc.Response)
 			if test.wantCompletion {
-				conn.deliver(delivery{message: rawNotification(methodElicitationComplete, `{"elicitationId":"page"}`)})
+				conn.deliverNotification(rawNotification(methodElicitationComplete, `{"elicitationId":"page"}`))
 			}
 			_, reuseErr := conn.elicitations.reserve("page")
 			close(stream.resume)

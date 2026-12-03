@@ -124,11 +124,11 @@ func TestAZeroLimitTakesItsDefault(t *testing.T) {
 	// is the effective one rather than the field the caller left zero.
 	conn := newTestAgentConnWith(t, Limits{})
 	for range documentedDefault {
-		if pushErr := conn.queue.push(delivery{}); pushErr != nil {
+		if pushErr := conn.queue.push(func() {}); pushErr != nil {
 			t.Fatalf("queue refused a delivery below its default: %v", pushErr)
 		}
 	}
-	if pushErr := conn.queue.push(delivery{}); !errors.Is(pushErr, errTooManyQueued) ||
+	if pushErr := conn.queue.push(func() {}); !errors.Is(pushErr, errTooManyQueued) ||
 		pushErr.Error() != fmt.Sprintf("%s (limit %d)", errTooManyQueued, documentedDefault) {
 		t.Fatalf("full queue returned %v, want the effective bound %d", pushErr, documentedDefault)
 	}

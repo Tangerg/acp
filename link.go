@@ -18,10 +18,7 @@ type side interface {
 	// register runs on the ordered delivery loop, before a call is dispatched,
 	// so that the state it records follows the order the peer sent messages in
 	// rather than the order goroutines happen to run. It must not block.
-	register(call *inboundRequest, request *jsonrpc.Request) registration
-
-	// serve answers one dispatched call on a goroutine of its own.
-	serve(ctx context.Context, call *inboundRequest) (any, error)
+	register(call *inboundRequest) registration
 
 	// serveNotification handles one notification on the ordered delivery loop,
 	// or reports why it was refused. A notification has no response to carry a
@@ -29,27 +26,15 @@ type side interface {
 	serveNotification(ctx context.Context, request *jsonrpc.Request) error
 }
 
-// A registration carries a known answer or lets the handler decide. Its zero
-// value dispatches the call.
+// A registration binds the answer to the request admitted in wire order.
+// finished observes the result written by this worker after the request retires.
 type registration struct {
-	automatic *automaticAnswer
-	// finished runs after the request has retired, with the result written by
-	// this worker, or nil if it wrote no result.
+	run      func() (any, error)
 	finished func(written any)
 }
 
-type automaticAnswer struct {
-	result any
-	err    error
-}
-
 func answered(result any, err error) registration {
-	return registration{automatic: &automaticAnswer{result: result, err: err}}
-}
-
-// answeredThen is an automatic answer whose settlement still matters.
-func answeredThen(result any, finished func(written any)) registration {
-	return registration{automatic: &automaticAnswer{result: result}, finished: finished}
+	return registration{run: func() (any, error) { return result, err }}
 }
 
 // A link is one peer's end of a JSON-RPC connection. Its four collaborators each
@@ -118,7 +103,7 @@ func (l *link) readLoop() {
 // with an id-less error, without echoing the message back.
 func (l *link) undecodable(decodeErr *jsonrpc.DecodeError) {
 	if decodeErr.ResponseID.IsValid() {
-		l.enqueue(delivery{message: &malformedResponse{id: decodeErr.ResponseID, err: decodeErr}})
+		l.enqueue(func() { l.calls.fail(decodeErr.ResponseID, decodeErr) })
 		return
 	}
 	code := ErrorCodeInvalidRequest
@@ -133,13 +118,6 @@ func (l *link) undecodable(decodeErr *jsonrpc.DecodeError) {
 	})
 }
 
-// A malformedResponse travels the delivery queue so that it fails its call in
-// the same order a well-formed answer would have reached it.
-type malformedResponse struct {
-	id  jsonrpc.ID
-	err error
-}
-
 // admit is the only place messages enter, so every bound a peer can push against
 // is reached from here. A false answer stops the read loop.
 func (l *link) admit(message jsonrpc.Message) bool {
@@ -149,7 +127,7 @@ func (l *link) admit(message jsonrpc.Message) bool {
 			l.endReading(errors.New("acp: transport returned a nil response"))
 			return false
 		}
-		return l.enqueue(delivery{message: message})
+		return l.enqueue(func() { l.calls.deliver(message) })
 	case *jsonrpc.Request:
 		if message == nil {
 			l.endReading(errors.New("acp: transport returned a nil request"))
@@ -170,7 +148,7 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 		return true
 	}
 	if !request.IsCall() {
-		return l.enqueue(delivery{message: request})
+		return l.enqueue(func() { l.deliverNotification(request) })
 	}
 
 	call, err := l.requests.accept(l.life.ctx, request)
@@ -189,7 +167,7 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 	// The request's own context carries its identity to a handler that names the
 	// call it is answering without being handed one. See elicitation.go.
 	call.ctx = withServingRequest(call.ctx, call)
-	if !l.enqueue(delivery{message: request, call: call}) {
+	if !l.enqueue(func() { l.deliverCall(call) }) {
 		call.settle()
 		call.finish()
 		return false
@@ -197,8 +175,8 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 	return true
 }
 
-func (l *link) enqueue(pending delivery) bool {
-	if err := l.queue.push(pending); err != nil {
+func (l *link) enqueue(deliver func()) bool {
+	if err := l.queue.push(deliver); err != nil {
 		l.endReading(err)
 		return false
 	}
@@ -211,8 +189,8 @@ func (l *link) deliverLoop() {
 	defer l.life.finishDelivering(l.calls.close)
 	for {
 		batch := l.queue.take()
-		for _, pending := range batch {
-			l.deliver(pending)
+		for _, deliver := range batch {
+			deliver()
 		}
 		if len(batch) > 0 {
 			continue // something may have arrived while that batch ran
@@ -222,67 +200,44 @@ func (l *link) deliverLoop() {
 		case <-l.life.readEnded:
 			// Drain what arrived before the read side ended: an agent's final
 			// tool-call updates and the response after them arrive last.
-			for _, pending := range l.queue.take() {
-				l.deliver(pending)
+			for _, deliver := range l.queue.take() {
+				deliver()
 			}
 			return
 		}
 	}
 }
 
-func (l *link) deliver(pending delivery) {
-	switch message := pending.message.(type) {
-	case *jsonrpc.Request:
-		if pending.call != nil {
-			l.deliverCall(pending.call, message)
-			return
-		}
-		ctx := l.life.ctx
-		if ctx.Err() != nil {
-			// A notification already read still belongs to the application during shutdown.
-			ctx = context.WithoutCancel(ctx)
-		}
-		if err := l.side.serveNotification(ctx, message); err != nil {
-			l.logger.Warn("a notification was refused",
-				slog.String("method", message.Method), slog.Any("error", err))
-		}
-	case *jsonrpc.Response:
-		l.calls.deliver(message)
-	case *malformedResponse:
-		l.calls.fail(message.id, message.err)
+func (l *link) deliverNotification(request *jsonrpc.Request) {
+	ctx := l.life.ctx
+	if ctx.Err() != nil {
+		ctx = context.WithoutCancel(ctx)
+	}
+	if err := l.side.serveNotification(ctx, request); err != nil {
+		l.logger.Warn("a notification was refused",
+			slog.String("method", request.Method), slog.Any("error", err))
 	}
 }
 
-func (l *link) deliverCall(call *inboundRequest, request *jsonrpc.Request) {
-	entry := l.side.register(call, request)
+func (l *link) deliverCall(call *inboundRequest) {
+	entry := l.side.register(call)
+	call.Params = nil // the bound handler now owns the parameters it needs
 	l.life.start(func() {
-		result, err := l.answer(call, entry)
-		// The answer is written under the connection's context: the request's
-		// may have just been cancelled, and a cancelled call still owes an answer.
-		written := l.respond(call, result, err)
+		var written any
+		if call.answerable() {
+			result, err := entry.run()
+			written = l.respond(call, result, err)
+		} else {
+			// Turn cancellation has claimed this permission. Wait for its write
+			// without showing a dialog that already has its answer.
+			<-call.settled
+		}
 		call.finish()
 		if entry.finished != nil {
 			entry.finished(written)
 		}
 	})
 }
-
-// answer decides a dispatched call's answer. A call whose right to answer was
-// already taken — a permission request that turn cancellation answered — is not
-// handed to a handler that would show the user a question nobody can answer.
-func (l *link) answer(call *inboundRequest, entry registration) (any, error) {
-	if entry.automatic != nil {
-		return entry.automatic.result, entry.automatic.err
-	}
-	if !call.answerable() {
-		return nil, errAlreadyAnswered
-	}
-	return l.side.serve(call.ctx, call)
-}
-
-// errAlreadyAnswered is the answer of a call whose right to answer was taken
-// before its handler could run; nothing is written for it.
-var errAlreadyAnswered = errors.New("acp: the request was already answered")
 
 // cancelInflight acts on a $/cancel_request. One for a request already answered
 // is not an error: the peer gave up as the answer was being written.
@@ -495,7 +450,7 @@ func (l *link) writeResponse(call *inboundRequest, claim requestClaim, result an
 		l.endReading(fmt.Errorf("acp: awaiting request-scoped writes before responding: %w", err))
 		return nil
 	}
-	encoded, err := l.encodeResult(call.method, result, handlerErr)
+	encoded, err := l.encodeResult(call.Method, result, handlerErr)
 	if err != nil {
 		result = nil
 	}
@@ -503,7 +458,7 @@ func (l *link) writeResponse(call *inboundRequest, claim requestClaim, result an
 		call.replyReady(result)
 	}
 	if err == nil {
-		if l.write(ctx, &jsonrpc.Response{ID: call.id, Result: encoded}) {
+		if l.write(ctx, &jsonrpc.Response{ID: call.ID, Result: encoded}) {
 			return result
 		}
 		return nil
@@ -512,7 +467,7 @@ func (l *link) writeResponse(call *inboundRequest, claim requestClaim, result an
 	if claim.cancelled {
 		err = newError(ErrorCodeRequestCancelled, "request cancelled")
 	}
-	l.writeErrorResponse(ctx, call.id, l.wireError(call.method, err))
+	l.writeErrorResponse(ctx, call.ID, l.wireError(call.Method, err))
 	return nil
 }
 

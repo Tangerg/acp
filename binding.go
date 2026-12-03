@@ -5,76 +5,79 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/Tangerg/acp/jsonrpc"
 )
 
-// A methodBinding is how one peer serves one standard method. Configured rows
-// supply the derived advertisement. An explicit advertisement can narrow it.
-// Dispatch checks the agreement before invoking a row.
+// A binding decodes the parameters at admission. The worker receives the action
+// bound to that typed request, even when a later message renegotiates the link.
 type methodBinding[Conn any] struct {
-	// decode reads the params as the method's own type, once, in wire order.
-	decode func(json.RawMessage) (any, error)
-	// register, when set, records a call in wire order before it is served.
-	register func(Conn, *inboundRequest) registration
-	// serve answers a request and notify handles a notification; a row sets the
-	// one its method's shape needs.
-	serve  func(Conn, context.Context, *inboundRequest) (any, error)
-	notify func(Conn, context.Context, any)
+	request func(*dispatch[Conn], *inboundRequest) registration
+	notify  func(context.Context, Conn, *jsonrpc.Request) error
 }
 
-// answering binds a request whose answer serve decides. Every request row is
-// built here, so the rule every handler is held to — a response or an error,
-// never neither — has one keeper rather than one per method.
-func answering[Conn, Request, Response any](
-	serve func(Conn, context.Context, *inboundRequest, *Request) (*Response, error),
+func bindRequest[Conn, Params any](
+	prepare func(*dispatch[Conn], *inboundRequest, *Params) registration,
 ) *methodBinding[Conn] {
-	if serve == nil {
-		return nil
-	}
-	return &methodBinding[Conn]{
-		decode: decoderFor[Request],
-		serve: func(conn Conn, ctx context.Context, call *inboundRequest) (any, error) {
-			response, err := serve(conn, ctx, call, paramsOf[Request](call))
-			switch {
-			case err != nil:
-				return nil, err
-			case response == nil:
-				return nil, newError(ErrorCodeInternalError, "handler for method %q returned a nil response", call.method)
-			default:
-				return response, nil
-			}
-		},
-	}
+	return &methodBinding[Conn]{request: func(d *dispatch[Conn], call *inboundRequest) registration {
+		params, err := decodeParams[Params](&call.Request)
+		if err != nil {
+			return answered(nil, err)
+		}
+		return prepare(d, call, params)
+	}}
 }
 
-// handled binds a request to an application handler given the connection, or
-// to nothing when the handler is not set.
-func handled[Conn, Request, Response any](
-	handler func(context.Context, Conn, *Request) (*Response, error),
+func handled[Conn, Params, Response any](
+	handler func(context.Context, Conn, *Params) (*Response, error),
+) *methodBinding[Conn] {
+	return admitted(handler, nil)
+}
+
+func admitted[Conn, Params, Response any](
+	handler func(context.Context, Conn, *Params) (*Response, error),
+	before func(Conn, *inboundRequest, *Params) registration,
 ) *methodBinding[Conn] {
 	if handler == nil {
 		return nil
 	}
-	return answering(func(conn Conn, ctx context.Context, _ *inboundRequest, request *Request) (*Response, error) {
-		return handler(ctx, conn, request)
+	return bindRequest(func(d *dispatch[Conn], call *inboundRequest, params *Params) registration {
+		var entry registration
+		if before != nil {
+			entry = before(d.conn, call, params)
+			if entry.run != nil {
+				return entry
+			}
+		}
+		entry.run = func() (any, error) {
+			response, err := handler(call.ctx, d.conn, params)
+			if err != nil {
+				return nil, err
+			}
+			if response == nil {
+				return nil, newError(ErrorCodeInternalError, "handler for method %q returned a nil response", call.Method)
+			}
+			if checked, ok := any(response).(outboundChecked); ok {
+				if invalid := checked.checkOutbound(d.negotiation.agreed()); invalid != nil {
+					return nil, fmt.Errorf("acp: the handler for %q returned a response the negotiated capabilities do not permit: %w",
+						call.Method, invalid)
+				}
+			}
+			return response, nil
+		}
+		return entry
 	})
 }
 
-// notified binds a notification, which is always served once bound.
-func notified[Conn, Notification any](handle func(context.Context, Conn, *Notification)) *methodBinding[Conn] {
-	return &methodBinding[Conn]{
-		decode: decoderFor[Notification],
-		notify: func(conn Conn, ctx context.Context, params any) {
-			handle(ctx, conn, decodedAs[Notification]("notification", params))
-		},
-	}
-}
-
-// registeredBy adds the wire-order registration a row's calls need.
-func (b *methodBinding[Conn]) registeredBy(register func(Conn, *inboundRequest) registration) *methodBinding[Conn] {
-	if b != nil {
-		b.register = register
-	}
-	return b
+func notified[Conn, Params any](handle func(context.Context, Conn, *Params)) *methodBinding[Conn] {
+	return &methodBinding[Conn]{notify: func(ctx context.Context, conn Conn, request *jsonrpc.Request) error {
+		params, err := decodeParams[Params](request)
+		if err != nil {
+			return err
+		}
+		handle(ctx, conn, params)
+		return nil
+	}}
 }
 
 // emptyParams stands in for an absent or null params member, both of which the
@@ -83,44 +86,16 @@ var emptyParams = json.RawMessage(`{}`)
 
 // decodeParams decodes a request's params into the method's own type. A failure
 // is the peer sending something the schema does not permit.
-func decodeParams[Params any](raw json.RawMessage) (*Params, error) {
+func decodeParams[Params any](request *jsonrpc.Request) (*Params, error) {
+	raw := request.Params
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		raw = emptyParams
 	}
 	params := new(Params)
 	if err := json.Unmarshal(raw, params); err != nil {
-		return nil, err
+		return nil, newError(ErrorCodeInvalidParams, "params for method %q are invalid: %s", request.Method, err)
 	}
 	return params, nil
-}
-
-// decoderFor is decodeParams as a row's decoder.
-func decoderFor[Params any](raw json.RawMessage) (any, error) {
-	return decodeParams[Params](raw)
-}
-
-// paramsOf returns a call's decoded params.
-func paramsOf[Params any](call *inboundRequest) *Params {
-	return decodedAs[Params](call.method, call.params)
-}
-
-// decodedAs asserts params its row decoded as Params, so a mismatch is a defect
-// in the row rather than in a peer.
-func decodedAs[Params any](owner string, params any) *Params {
-	typed, ok := params.(*Params)
-	if !ok {
-		panic(fmt.Sprintf("acp: %s params are %T, not %T", owner, params, typed))
-	}
-	return typed
-}
-
-// rawParamsOf returns an extension call's undecoded params.
-func rawParamsOf(call *inboundRequest) json.RawMessage {
-	params, ok := call.params.(json.RawMessage)
-	if !ok {
-		panic(fmt.Sprintf("acp: extension %s params are %T", call.method, call.params))
-	}
-	return params
 }
 
 // A sessionScoped request names the session it belongs to, which is what lets

@@ -29,13 +29,11 @@ func TestACancellationBeforeTheHandlerStartsIsNotLost(t *testing.T) {
 	// What ordered admission does before spawning anything to serve the request.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	call, err := conn.requests.accept(ctx, inboundFor(id))
+	call, err := conn.requests.accept(ctx, rawRequest(id, methodSessionPrompt, promptParams))
 	if err != nil {
 		t.Fatalf("accepting the request: %v", err)
 	}
-	if entry := conn.side.register(call, rawRequest(id, methodSessionPrompt, promptParams)); entry.automatic != nil {
-		t.Fatalf("the prompt was answered automatically although the session had no turn: %v", entry.automatic.err)
-	}
+	conn.side.register(call)
 
 	conn.turns.cancel(session)
 	select {
@@ -56,11 +54,11 @@ func TestACancellationDoesNotOvertakeTheAnswersSentBeforeIt(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	call, err := conn.requests.accept(ctx, inboundFor(id))
+	call, err := conn.requests.accept(ctx, rawRequest(id, methodSessionPrompt, promptParams))
 	if err != nil {
 		t.Fatalf("accepting the request: %v", err)
 	}
-	conn.side.register(call, rawRequest(id, methodSessionPrompt, promptParams))
+	conn.side.register(call)
 
 	conn.admitRequest(rawNotification(methodSessionCancel, cancelParams))
 	select {
@@ -68,8 +66,8 @@ func TestACancellationDoesNotOvertakeTheAnswersSentBeforeIt(t *testing.T) {
 		t.Fatal("the cancellation was applied when read, overtaking the responses queued before it")
 	default:
 	}
-	for _, pending := range conn.queue.take() {
-		conn.deliver(pending)
+	for _, deliver := range conn.queue.take() {
+		deliver()
 	}
 	select {
 	case <-call.ctx.Done():

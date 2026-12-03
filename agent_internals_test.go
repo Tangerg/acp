@@ -54,28 +54,25 @@ func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn := newAgentConn(agent, nil)
-	conn.registerInitialize(&inboundRequest{params: &InitializeRequest{}})
-	dispatch := func(request *jsonrpc.Request) *inboundRequest {
+	conn.registerInitialize(&InitializeRequest{})
+	dispatch := func(request *jsonrpc.Request) (*inboundRequest, registration) {
 		t.Helper()
 		call, err := conn.requests.accept(t.Context(), request)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if entry := conn.side.register(call, request); entry.automatic != nil {
-			t.Fatalf("registering %s: %+v", request.Method, entry.automatic)
-		}
-		return call
+		return call, conn.side.register(call)
 	}
-	first := dispatch(rawCall(1, methodSessionPrompt, promptParams))
-	closing := dispatch(rawCall(2, methodSessionClose, cancelParams))
+	first, prompt := dispatch(rawCall(1, methodSessionPrompt, promptParams))
+	_, closing := dispatch(rawCall(2, methodSessionClose, cancelParams))
 	if !errors.Is(first.ctx.Err(), context.Canceled) {
 		t.Error("the turn preceding close is still running")
 	}
-	if _, err := conn.side.serve(first.ctx, first); err != nil {
+	if _, err := prompt.run(); err != nil {
 		t.Fatal(err)
 	}
-	next := dispatch(rawCall(3, methodSessionPrompt, promptParams))
-	if _, err := conn.side.serve(closing.ctx, closing); err != nil {
+	next, _ := dispatch(rawCall(3, methodSessionPrompt, promptParams))
+	if _, err := closing.run(); err != nil {
 		t.Fatal(err)
 	}
 	if err := next.ctx.Err(); err != nil {
@@ -96,21 +93,17 @@ func TestAuthenticationUsesTheOfferPrecedingItsRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn := newAgentConn(agent, nil)
-	conn.registerInitialize(&inboundRequest{params: &InitializeRequest{}})
+	conn.registerInitialize(&InitializeRequest{})
 	request := rawCall(1, methodAuthenticate, `{"methodId":"tui"}`)
 	call, err := conn.requests.accept(t.Context(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := conn.side.register(call, request)
+	entry := conn.side.register(call)
 	var later InitializeRequest
 	later.ClientCapabilities.Auth.Terminal = true
-	conn.registerInitialize(&inboundRequest{params: &later})
-	if entry.automatic != nil {
-		err = entry.automatic.err
-	} else {
-		_, err = conn.side.serve(call.ctx, call)
-	}
+	conn.registerInitialize(&later)
+	_, err = entry.run()
 	var refusal *Error
 	if !errors.As(err, &refusal) || refusal.Code != ErrorCodeInvalidParams || !strings.Contains(refusal.Message, "not one of the authentication methods offered") {
 		t.Fatalf("authenticate was judged against a later offer: %v", err)
@@ -242,17 +235,15 @@ func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			conn := newTestAgentConn(t)
 			conn.negotiation.accept(&request, &InitializeResponse{})
-			call, err := conn.requests.accept(t.Context(), inboundFor(jsonrpc.Int64ID(1)))
+			request := rawCall(1, methodFsReadTextFile, `{"sessionId":"s","path":"/w/f"}`)
+			call, err := conn.requests.accept(t.Context(), request)
 			if err != nil {
 				t.Fatal(err)
 			}
-			entry := conn.side.register(call, rawCall(1, methodFsReadTextFile, `{"sessionId":"s","path":"/w/f"}`))
-			if entry.automatic == nil {
-				t.Fatal("an agent dispatched a method only a client serves")
-			}
+			_, err = conn.side.register(call).run()
 			var failure *Error
-			if !errors.As(entry.automatic.err, &failure) || failure.Code != ErrorCodeMethodNotFound || !strings.Contains(failure.Message, "other peer") {
-				t.Fatalf("refused with %v, want method-not-found naming the other peer", entry.automatic.err)
+			if !errors.As(err, &failure) || failure.Code != ErrorCodeMethodNotFound || !strings.Contains(failure.Message, "other peer") {
+				t.Fatalf("refused with %v, want method-not-found naming the other peer", err)
 			}
 		})
 	}

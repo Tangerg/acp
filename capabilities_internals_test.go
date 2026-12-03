@@ -348,11 +348,11 @@ func checkMethodBindings[Conn any](t *testing.T, dispatcher *dispatcher[Conn]) {
 			continue
 		}
 		row := dispatcher.methods[name]
-		if row == nil || row.decode == nil {
-			t.Errorf("side %d has no decoder for %s", dispatcher.serving, name)
+		if row == nil {
+			t.Errorf("side %d has no binding for %s", dispatcher.serving, name)
 			continue
 		}
-		answers := row.serve != nil || row.register != nil
+		answers := row.request != nil
 		notifies := row.notify != nil
 		if answers != (descriptor.shape == shapeRequest) || notifies != (descriptor.shape == shapeNotification) {
 			t.Errorf("%s binding disagrees with the method directory's message shape", name)

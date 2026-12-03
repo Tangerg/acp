@@ -22,11 +22,8 @@ type requests struct {
 // identity after its wire ID becomes reusable, so a late handler cannot answer or
 // remove a newer request that reuses the ID.
 type inboundRequest struct {
-	owner  *requests
-	id     jsonrpc.ID
-	method string
-	// params is the request's params, decoded once in wire order.
-	params any
+	jsonrpc.Request
+	owner *requests
 	// replyReady publishes the encoded result's effect before the peer can
 	// react to it during Write. Registration sets it only for a stateful reply.
 	replyReady func(result any)
@@ -64,7 +61,7 @@ func (r *requests) accept(ctx context.Context, request *jsonrpc.Request) (*inbou
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	call := &inboundRequest{
-		owner: r, id: request.ID, method: request.Method, ctx: ctx, cancel: cancel,
+		Request: *request, owner: r, ctx: ctx, cancel: cancel,
 		settled: make(chan struct{}), sending: make(chan struct{}, 1),
 	}
 	r.serving[request.ID] = call
@@ -87,8 +84,8 @@ func (r *inboundRequest) settle() {
 	r.cancel()
 	r.owner.mu.Lock()
 	defer r.owner.mu.Unlock()
-	if r.owner.serving[r.id] == r {
-		delete(r.owner.serving, r.id)
+	if r.owner.serving[r.ID] == r {
+		delete(r.owner.serving, r.ID)
 	}
 	close(r.settled)
 	r.answerDone = true
@@ -120,7 +117,7 @@ func (r *requests) cancel(id jsonrpc.ID) {
 func (r *inboundRequest) answerable() bool {
 	r.owner.mu.Lock()
 	defer r.owner.mu.Unlock()
-	return r.owner.serving[r.id] == r
+	return r.owner.serving[r.ID] == r
 }
 
 // claim takes the right to answer before the answer is written: the peer can
@@ -128,10 +125,10 @@ func (r *inboundRequest) answerable() bool {
 func (r *inboundRequest) claim() (requestClaim, bool) {
 	r.owner.mu.Lock()
 	defer r.owner.mu.Unlock()
-	if r.owner.serving[r.id] != r {
+	if r.owner.serving[r.ID] != r {
 		return requestClaim{}, false
 	}
-	delete(r.owner.serving, r.id)
+	delete(r.owner.serving, r.ID)
 	return requestClaim{cancelled: r.cancelled}, true
 }
 

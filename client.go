@@ -148,11 +148,10 @@ func NewClient(config *ClientConfig) (*Client, error) {
 // handlers. A handler that is not set leaves its method unbound.
 func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 	methods := map[string]*methodBinding[*ClientConn]{
-		methodSessionUpdate: notified(c.SessionUpdate),
-		methodSessionRequestPermission: answering(servePermission(c.RequestPermission)).
-			registeredBy((*ClientConn).registerPermission),
-		methodFsReadTextFile:  handled(c.ReadTextFile),
-		methodFsWriteTextFile: handled(c.WriteTextFile),
+		methodSessionUpdate:            notified(c.SessionUpdate),
+		methodSessionRequestPermission: admitted(servePermission(c.RequestPermission), (*ClientConn).registerPermission),
+		methodFsReadTextFile:           handled(c.ReadTextFile),
+		methodFsWriteTextFile:          handled(c.WriteTextFile),
 	}
 	if terminal := c.Terminal; terminal != nil {
 		methods[methodTerminalCreate] = handled(terminal.Create)
@@ -163,8 +162,7 @@ func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 	}
 	if elicitation := c.Elicitation; elicitation != nil {
 		handlers := *elicitation
-		methods[methodElicitationCreate] = answering(serveElicitation(handlers)).
-			registeredBy((*ClientConn).registerElicitation)
+		methods[methodElicitationCreate] = admitted(serveElicitation(handlers), (*ClientConn).registerElicitation)
 		// The connection tracks accepted URL interactions whether or not the
 		// application wants to hear about their completion.
 		if handlers.URL != nil {
@@ -356,8 +354,7 @@ func (c *ClientConn) initialize(ctx context.Context) error {
 // registerPermission files a permission request under its session's turn in wire
 // order. One arriving while the turn is being cancelled is answered cancelled
 // without a dialog the user would see and have thrown away.
-func (c *ClientConn) registerPermission(call *inboundRequest) registration {
-	request := paramsOf[RequestPermissionRequest](call)
+func (c *ClientConn) registerPermission(call *inboundRequest, request *RequestPermissionRequest) registration {
 	admission, turn := c.turns.registerPermission(request.SessionID, call)
 	switch admission {
 	case permissionCancelled:
@@ -373,8 +370,8 @@ func (c *ClientConn) registerPermission(call *inboundRequest) registration {
 // as they were offered: the handler may edit the request it is given.
 func servePermission(
 	handler func(context.Context, *ClientConn, *RequestPermissionRequest) (*RequestPermissionResponse, error),
-) func(*ClientConn, context.Context, *inboundRequest, *RequestPermissionRequest) (*RequestPermissionResponse, error) {
-	return func(c *ClientConn, ctx context.Context, _ *inboundRequest, request *RequestPermissionRequest) (
+) func(context.Context, *ClientConn, *RequestPermissionRequest) (*RequestPermissionResponse, error) {
+	return func(ctx context.Context, c *ClientConn, request *RequestPermissionRequest) (
 		*RequestPermissionResponse, error,
 	) {
 		offered, err := newPermissionOptions(request.Options)

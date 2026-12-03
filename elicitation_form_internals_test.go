@@ -19,12 +19,13 @@ func TestFormSchemaIsCompiledBeforeTheHandlerRuns(t *testing.T) {
 			return &CreateElicitationResponse{Value: &CreateElicitationResponseDecline{}}, nil
 		},
 	})
-	params, decodeErr := decodeParams[CreateElicitationRequest](json.RawMessage(
-		`{"mode":"form","sessionId":"s","message":"form","requestedSchema":{"type":"object","properties":{"field":{"type":"string","pattern":"["}}}}`))
+	params := rawCall(7, methodElicitationCreate,
+		`{"mode":"form","sessionId":"s","message":"form","requestedSchema":{"type":"object","properties":{"field":{"type":"string","pattern":"["}}}}`)
+	request, decodeErr := decodeParams[CreateElicitationRequest](params)
 	if decodeErr != nil {
 		t.Fatal(decodeErr)
 	}
-	_, err := serve(newTestClientConn(t, ClientConfig{}), t.Context(), nil, params)
+	_, err := serve(t.Context(), newTestClientConn(t, ClientConfig{}), request)
 	if called {
 		t.Error("an invalid form reached the application handler")
 	}
