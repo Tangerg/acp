@@ -919,8 +919,8 @@ and cannot decode into an interface at all. This package encoded `{"branch":{}}`
 for a value that had to read `{"branch":{"type":"string"}}` — a message it could
 not read back, put on the wire without an error.
 
-Nothing had caught it because no generated type had such a map. The codec property
-could not reach it either: a zero value's map is nil. `wire` now has
+Nothing had caught it because no generated type had such a map. The old zero-value codec check
+missed it because an empty map exercises no union arm. `wire` now has
 `MarshalMapFunc` and `UnmarshalMapFunc` beside the slice pair, and the generator
 emits them when a map's values are a union.
 
@@ -983,15 +983,10 @@ in agreement:
   schema and replayed by `go test` with no network. Re-running the oracle
   reproduces every previously recorded answer byte for byte, which is what makes
   the pin worth having.
-- **A codec property over every generated type**: the corpus starts from JSON a
-  peer sent, so it reaches the encoder only where a case re-encodes, and 163
-  generated types had a `MarshalJSON` nothing called. The generator emits the list
-  of types it produced and the property walks it: a zero value either encodes and
-  normalises to a fixed point, or is refused by this package with a reason. The
-  list is generated because the property is about all of them, and a hand-written
-  one would omit exactly the type a schema bump just added. What it does not do is
-  say how a populated value encodes; that is what the fixtures and the golden
-  tests are for.
+- **Public encoder examples** exercise cases a JSON input cannot express, including
+  a nil required map or slice, absent optional fields, typed nil union arms and
+  integers outside double precision. Each example specifies the bytes a caller
+  should send or the location of an error.
 - **Subprocess interoperability**: five transcripts record this module's client
   against an agent built on the reference SDK as a real subprocess. One of them is
   the reference implementation eliciting from this package's client in both modes,

@@ -231,3 +231,14 @@ and tests of the JSON comparison helper already covered by the fixture verifier.
 An intentionally wrong union tag failed the TypeScript fixtures, exact-byte
 examples and Zed recordings. The notification encoder benchmark retained its
 baseline 49 allocations per operation.
+
+### Generated zero values
+
+Removed the test registry and its emitter for 223 generated Go types. The sweep
+allowed either an encoding or a refusal for each input and compared the codec
+with itself. It could pass despite losing every field of a populated union.
+Explicit examples now cover Go-only inputs such as a nil form map. Reference
+fixtures, editor recordings and the two request-normalization fuzz targets
+continue to check peer input. Regeneration and check mode reproduced all three
+published outputs, and callable reachability was clean in a temporary checkout
+without the sweep.

@@ -101,16 +101,11 @@ func generate(repository fs.FS) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	roundTripSource, err := emitRoundTrip(plan)
-	if err != nil {
-		return nil, err
-	}
 
 	return map[string][]byte{
-		"schema.gen.go":         source,
-		"methods.gen.go":        methodSource,
-		"roundtrip.gen_test.go": roundTripSource,
-		"schema/exported.txt":   exportedList(plan),
+		"schema.gen.go":       source,
+		"methods.gen.go":      methodSource,
+		"schema/exported.txt": exportedList(plan),
 	}, nil
 }
 
