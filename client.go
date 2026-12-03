@@ -98,13 +98,11 @@ func (t *TerminalHandlers) check() error {
 // A Client owns the handlers and capabilities its connections share. One client
 // may connect to many agents.
 type Client struct {
-	info         *Implementation
-	meta         Meta
-	logger       *slog.Logger
-	limits       Limits
-	capabilities ClientCapabilities
-	dispatcher   *dispatcher[*ClientConn]
-	conns        registry[*ClientConn]
+	initializeRequest InitializeRequest
+	logger            *slog.Logger
+	limits            Limits
+	dispatcher        *dispatcher[*ClientConn]
+	conns             registry[*ClientConn]
 }
 
 // NewClient builds a client, or reports why the configuration cannot be served.
@@ -132,13 +130,17 @@ func NewClient(config *ClientConfig) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	info, meta := handshakeIdentity(config.Info, config.Meta)
 	return &Client{
-		info:         deepCopy(config.Info),
-		meta:         deepCopy(config.Meta),
-		logger:       config.Logger,
-		limits:       limits,
-		capabilities: capabilities,
-		dispatcher:   dispatcher,
+		initializeRequest: InitializeRequest{
+			ProtocolVersion:    CurrentProtocolVersion,
+			ClientCapabilities: capabilities,
+			ClientInfo:         info,
+			Meta:               meta,
+		},
+		logger:     config.Logger,
+		limits:     limits,
+		dispatcher: dispatcher,
 	}, nil
 }
 
@@ -332,17 +334,7 @@ func (c *ClientConn) DeleteSession(ctx context.Context, params *DeleteSessionReq
 // initialize negotiates on the delivery loop, so that anything the agent sends
 // after answering is served by a connection that already knows what was agreed.
 func (c *ClientConn) initialize(ctx context.Context) error {
-	client := c.client
-	request := &InitializeRequest{
-		ProtocolVersion:    CurrentProtocolVersion,
-		ClientCapabilities: client.capabilities,
-	}
-	if client.info != nil {
-		request.ClientInfo = OptValue(deepCopy(*client.info))
-	}
-	if client.meta.Len() > 0 {
-		request.Meta = OptValue(deepCopy(client.meta))
-	}
+	request := &c.client.initializeRequest
 	return c.callObserved(ctx, methodInitialize, request, func(answer *jsonrpc.Response) error {
 		var response InitializeResponse
 		if err := decodeResponse(answer, &response); err != nil {

@@ -34,6 +34,20 @@ type negotiation struct {
 	openOnce sync.Once
 }
 
+// Both peers own the identity they advertise. Construction takes the only copy
+// needed to encode it on any number of connections.
+func handshakeIdentity(info *Implementation, meta Meta) (Opt[Implementation], Opt[Meta]) {
+	var configuredInfo Opt[Implementation]
+	if info != nil {
+		configuredInfo = OptValue(deepCopy(*info))
+	}
+	var configuredMeta Opt[Meta]
+	if meta.Len() > 0 {
+		configuredMeta = OptValue(deepCopy(meta))
+	}
+	return configuredInfo, configuredMeta
+}
+
 func newNegotiation() *negotiation {
 	return &negotiation{opened: make(chan struct{})}
 }

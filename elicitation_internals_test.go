@@ -268,7 +268,7 @@ func TestElicitationAdmissionRespectsTheStatedModeSubset(t *testing.T) {
 				Elicitation:  &ElicitationHandlers{Form: formStub, URL: urlStub},
 				Capabilities: &ClientCapabilities{Elicitation: OptValue(test.offered)},
 			})
-			conn.negotiation.accept(&InitializeRequest{ClientCapabilities: conn.client.capabilities}, &InitializeResponse{})
+			conn.negotiation.accept(&conn.client.initializeRequest, &InitializeResponse{})
 			row := conn.client.dispatcher.methods[methodElicitationCreate]
 			call := &inboundRequest{params: &CreateElicitationRequest{Value: test.other}}
 			entry := row.register(conn, call)

@@ -91,14 +91,11 @@ type AgentConfig struct {
 // An Agent owns the handlers and capabilities its connections share. One agent
 // may serve many clients.
 type Agent struct {
-	info         *Implementation
-	meta         Meta
-	logger       *slog.Logger
-	limits       Limits
-	capabilities AgentCapabilities
-	auth         authenticationMethods
-	dispatcher   *dispatcher[*AgentConn]
-	conns        registry[*AgentConn]
+	initializeResponse InitializeResponse
+	logger             *slog.Logger
+	limits             Limits
+	dispatcher         *dispatcher[*AgentConn]
+	conns              registry[*AgentConn]
 }
 
 // NewAgent builds an agent, or reports why the configuration cannot be served.
@@ -124,14 +121,18 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	info, meta := handshakeIdentity(config.Info, config.Meta)
 	return &Agent{
-		info:         deepCopy(config.Info),
-		meta:         deepCopy(config.Meta),
-		logger:       config.Logger,
-		limits:       limits,
-		capabilities: capabilities,
-		auth:         auth,
-		dispatcher:   dispatcher,
+		initializeResponse: InitializeResponse{
+			ProtocolVersion:   CurrentProtocolVersion,
+			AgentCapabilities: capabilities,
+			AgentInfo:         info,
+			Meta:              meta,
+			AuthMethods:       auth,
+		},
+		logger:     config.Logger,
+		limits:     limits,
+		dispatcher: dispatcher,
 	}, nil
 }
 
@@ -336,22 +337,10 @@ func (c *AgentConn) registerCloseSession(call *inboundRequest) registration {
 // answer is on the wire. A later initialize renegotiates.
 func (c *AgentConn) registerInitialize(call *inboundRequest) registration {
 	request := paramsOf[InitializeRequest](call)
-	agent := c.agent
-	response := &InitializeResponse{
-		// A protocol version names a grammar, so this side answers the one it
-		// implements rather than a negotiated minimum.
-		ProtocolVersion:   CurrentProtocolVersion,
-		AgentCapabilities: deepCopy(agent.capabilities),
-		AuthMethods:       agent.auth.offeredTo(request.ClientCapabilities),
-	}
-	if agent.info != nil {
-		response.AgentInfo = OptValue(deepCopy(*agent.info))
-	}
-	if agent.meta.Len() > 0 {
-		response.Meta = OptValue(deepCopy(agent.meta))
-	}
-	c.negotiation.accept(request, response)
-	return answeredThen(response, func(written any) {
+	response := c.agent.initializeResponse
+	response.AuthMethods = authenticationMethods(response.AuthMethods).offeredTo(request.ClientCapabilities)
+	c.negotiation.accept(request, &response)
+	return answeredThen(&response, func(written any) {
 		if written != nil {
 			c.negotiation.open()
 		}

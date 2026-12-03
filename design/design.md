@@ -460,6 +460,10 @@ are worth stating:
   A later initialize renegotiates, as the reference implementation allows; the
   schema does not forbid it, and refusing it would be a local dialect.
 
+Each peer owns its handshake values from construction. A client's request is
+ready to send on every connection. An agent copies its response by value and
+selects the authentication methods offered to that client.
+
 For each successful handshake, the negotiation builds a `Negotiated` value from
 the request and response and publishes it in one operation. The agent selects
 its offers before answering. The client filters invalid offers before accepting

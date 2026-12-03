@@ -93,14 +93,11 @@ func authenticationMethod(method AuthMethod) (advertisedAuth, bool) {
 
 // offeredTo returns the methods to offer one client.
 func (m authenticationMethods) offeredTo(client ClientCapabilities) []AuthMethod {
-	offered := make([]AuthMethod, 0, len(m))
+	var offered []AuthMethod
 	for _, method := range m {
 		if advertised, _ := authenticationMethod(method); advertised.offerableTo(client) {
-			offered = append(offered, deepCopy(method))
+			offered = append(offered, method)
 		}
-	}
-	if len(offered) == 0 {
-		return nil
 	}
 	return offered
 }

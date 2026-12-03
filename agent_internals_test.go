@@ -54,7 +54,7 @@ func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn := newAgentConn(agent, nil)
-	conn.negotiation.accept(&InitializeRequest{}, &InitializeResponse{AgentCapabilities: agent.capabilities})
+	conn.registerInitialize(&inboundRequest{params: &InitializeRequest{}})
 	dispatch := func(request *jsonrpc.Request) *inboundRequest {
 		t.Helper()
 		call, err := conn.requests.accept(t.Context(), request)
