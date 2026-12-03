@@ -84,10 +84,10 @@ KaTeX's version has one owner in `.tools/package.json`: the direct development d
 tests. The `overrides` reference makes the math extension resolve that same patched renderer, because its
 upstream range still selects a version affected by the
 [inherited-trust vulnerability](https://github.com/advisories/GHSA-238p-pmpm-9mq7). Remove the override when
-the extension's declared range admits the pinned renderer. `markdownlint` pins a `re2js` affected by the
-[lookbehind denial-of-service vulnerability](https://github.com/advisories/GHSA-gg6h-894w-4m9c), so a second
-override selects the patched release. Remove it when `markdownlint` pins `re2js` 2.8.7 or later. The lockfile
-is generated with npm.
+the extension's declared range admits the pinned renderer. The remaining overrides keep the documentation
+tools on the current upstream releases where their parents specify older versions. Retire each override
+when the parent accepts that release. Check a clean install with `npm ci`, `npm outdated --all` and
+`npm run docs:check` after updating the lockfile.
 
 ## The protocol is upstream
 

@@ -6,6 +6,9 @@ migration instructions.
 
 ## Unreleased
 
+- Building the module now requires Go 1.27.4 or later. Development and
+  reference recording use Node.js 26.
+
 - Replace a `CreateElicitationParams{Mode: ...}` literal with
   `NewFormElicitation(message, schema)` or `NewURLElicitation(message, id, url)`.
   Set `Meta` or the session's `ToolCallID` on the returned params as needed.

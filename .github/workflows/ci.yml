@@ -235,7 +235,7 @@ jobs:
       # one whose findings arrive as unrelated failures on somebody else's change.
       # GOTOOLCHAIN=auto lets each pin bring the compiler it declares, so moving
       # one is never also a decision about the version this job runs under.
-      - run: GOTOOLCHAIN=auto go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+      - run: GOTOOLCHAIN=auto go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
       # Once per platform, because a linter only sees the files that build for the
       # one it is standing on. A shadowed variable in a platform-guarded file is
@@ -250,11 +250,11 @@ jobs:
       # Reachability finds dead private implementation and public contracts without
       # executable caller-side coverage. An unused export is not dead library API:
       # whether it belongs is an API-design decision, never a repository call count.
-      - run: GOTOOLCHAIN=auto go install golang.org/x/tools/cmd/deadcode@v0.49.0
+      - run: GOTOOLCHAIN=auto go install golang.org/x/tools/cmd/deadcode@v0.53.0
       - name: callable code reachability
         run: scripts/check-reachability.sh
 
-      - run: GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+      - run: GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: govulncheck
         run: govulncheck ./...
 
@@ -332,7 +332,7 @@ jobs:
       # gofumpt rather than gofmt: it is gofmt plus the decisions gofmt left open,
       # and a repository that argues about them in review is one that has not made
       # them.
-      - run: GOTOOLCHAIN=auto go install mvdan.cc/gofumpt@v0.11.0
+      - run: GOTOOLCHAIN=auto go install mvdan.cc/gofumpt@v0.12.0
       - name: gofumpt
         run: |
           set -euo pipefail
@@ -345,7 +345,7 @@ jobs:
 
       # These scripts are executable repository policy, so their format gets the
       # same pinned, mechanical check as Go source instead of relying on review.
-      - run: GOTOOLCHAIN=auto go install mvdan.cc/sh/v3/cmd/shfmt@v3.13.1
+      - run: GOTOOLCHAIN=auto go install mvdan.cc/sh/v3/cmd/shfmt@v3.15.0
       - name: shfmt
         run: shfmt -d scripts
 

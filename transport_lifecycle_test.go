@@ -213,10 +213,12 @@ func TestByteStreamWritesHonourCancellationOnlyUntilTheyBegin(t *testing.T) {
 			if err := stream.Close(); err != nil {
 				t.Fatal(err)
 			}
+			active := returned
 			if queued {
-				<-first
-			} else if writeErr := <-returned; writeErr == nil {
-				t.Error("a write ended by Close reported success")
+				active = first
+			}
+			if writeErr := <-active; !errors.Is(writeErr, io.ErrClosedPipe) {
+				t.Errorf("active write after Close returned %v, want the writer's closed pipe error", writeErr)
 			}
 			if writes := writer.writes.Load(); writes != 1 {
 				t.Errorf("underlying writes = %d, want only the first write", writes)

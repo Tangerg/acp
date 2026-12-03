@@ -9,7 +9,7 @@
     "commit": "6b84c6da9430a1e4aba9c87c0b45f8b43a6aea9a"
   },
   "tools": {
-    "nodeMajor": 22,
-    "goreleaseVersion": "v0.0.0-20260820142414-ca536658362e"
+    "nodeMajor": 26,
+    "goreleaseVersion": "v0.0.0-20261201173642-769317750722"
   }
 }

@@ -10,12 +10,16 @@
     "docs:check": "npm audit --audit-level=low && npm run docs:test && npm run spell && npm run docs:lint"
   },
   "devDependencies": {
-    "cspell": "10.4.0",
+    "cspell": "10.7.0",
     "katex": "0.19.1",
-    "markdownlint": "0.42.0"
+    "markdownlint": "0.42.2"
   },
   "overrides": {
     "katex": "$katex",
-    "re2js": "2.8.8"
+    "@types/unist": "3.0.3",
+    "chalk": "6.0.1",
+    "ini": "7.0.0",
+    "re2js": "2.10.0",
+    "string-width": "9.0.0"
   }
 }
