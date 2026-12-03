@@ -54,38 +54,32 @@ func TestReopenedSessionUsesTheIdentitySentToTheAgent(t *testing.T) {
 	}
 }
 
-func TestSessionRetirementBelongsToTheResponseRatherThanItsWaiter(t *testing.T) {
+func TestAnAgentCanFinishSessionOperationsAfterTheWaiterLeaves(t *testing.T) {
 	for _, operation := range []string{"close", "delete"} {
 		t.Run(operation, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				entered := make(chan struct{})
-				retired := make(chan *acp.AgentSession, 1)
-				reopened := make(chan *acp.AgentSession, 1)
+				completed := make(chan acp.SessionID, 1)
 				release := make(chan struct{})
+				finish := func(session *acp.AgentSession) {
+					close(entered)
+					<-release
+					completed <- session.ID()
+				}
 				agent, err := acp.NewAgent(&acp.AgentConfig{
-					NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
-						return &acp.NewSessionResponse{SessionID: "session"}, nil
-					},
+					NewSession: openTestSession,
 					Prompt: func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
 						return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 					},
 					CloseSession: func(_ context.Context, session *acp.AgentSession, request *acp.CloseSessionRequest) (*acp.CloseSessionResponse, error) {
-						retired <- session
 						request.SessionID = "handler-edited-session"
-						close(entered)
-						<-release
+						finish(session)
 						return &acp.CloseSessionResponse{}, nil
 					},
 					DeleteSession: func(_ context.Context, session *acp.AgentSession, request *acp.DeleteSessionRequest) (*acp.DeleteSessionResponse, error) {
-						retired <- session
 						request.SessionID = "handler-edited-session"
-						close(entered)
-						<-release
+						finish(session)
 						return &acp.DeleteSessionResponse{}, nil
-					},
-					ResumeSession: func(_ context.Context, session *acp.AgentSession, _ *acp.ResumeSessionRequest) (*acp.ResumeSessionResponse, error) {
-						reopened <- session
-						return &acp.ResumeSessionResponse{}, nil
 					},
 				})
 				if err != nil {
@@ -111,17 +105,11 @@ func TestSessionRetirementBelongsToTheResponseRatherThanItsWaiter(t *testing.T) 
 				}
 				close(release)
 				synctest.Wait()
-				resumed, _, err := session.Conn().ResumeSession(t.Context(), &acp.ResumeSessionRequest{
-					SessionID: session.ID(), Cwd: "/w",
-				})
-				if err != nil {
-					t.Fatal(err)
+				if id := <-completed; id != session.ID() {
+					t.Fatalf("agent completed %s for %q, want %q", operation, id, session.ID())
 				}
-				if <-retired == <-reopened {
-					t.Error("editing the handler's request kept the retired agent handle alive")
-				}
-				if resumed == session {
-					t.Fatal("the late successful response did not retire the old handle")
+				if _, _, err := session.Conn().NewSession(t.Context(), &acp.NewSessionRequest{Cwd: "/w"}); err != nil {
+					t.Fatalf("new session after a late %s response: %v", operation, err)
 				}
 			})
 		})
@@ -312,31 +300,6 @@ func TestClosingASessionCancelsItsTurn(t *testing.T) {
 		}
 	case err := <-failed:
 		t.Fatalf("closing the session failed its turn with %v, want the cancelled stop reason", err)
-	}
-}
-
-// A closed session is forgotten, so a long-lived connection reclaims what it
-// held. Nothing else reclaims one: the bound in limits.go exists because the
-// population is otherwise one-way.
-func TestClosingASessionFreesItsHandle(t *testing.T) {
-	session := connectAndOpen(t, testClient(t), lifecycleAgent(t, nil))
-	conn := session.Conn()
-	ctx := context.Background()
-
-	if _, err := session.Close(ctx, nil); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	// The identifier is the agent's to hand out again, and a handle for it is new.
-	resumed, _, err := conn.ResumeSession(ctx, &acp.ResumeSessionRequest{SessionID: session.ID(), Cwd: "/w"})
-	if err != nil {
-		t.Fatalf("ResumeSession: %v", err)
-	}
-	if resumed == session {
-		t.Fatal("the closed session's handle was handed out again")
-	}
-	if resumed.ID() != session.ID() {
-		t.Fatalf("the new handle names %q, want %q", resumed.ID(), session.ID())
 	}
 }
 

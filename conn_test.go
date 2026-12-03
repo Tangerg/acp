@@ -319,21 +319,32 @@ func TestExtensionMethodsAndTheReservedSet(t *testing.T) {
 
 // One prompt at a time per session, because a session/cancel carries only a
 // session identifier and so cannot say which turn it means.
-func TestASecondConcurrentPromptIsRefused(t *testing.T) {
+func TestReopenedHandlesShareTheSessionTurn(t *testing.T) {
 	inFlight := make(chan struct{})
 	release := make(chan struct{})
 	var first sync.Once
-	agent := testAgent(t, func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
-		// Only the first turn blocks. The prompt after it has to be allowed
-		// through, which is the other half of the rule.
-		first.Do(func() {
-			close(inFlight)
-			<-release
-		})
-		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+	agent, err := acp.NewAgent(&acp.AgentConfig{
+		NewSession: openTestSession,
+		ResumeSession: func(context.Context, *acp.AgentSession, *acp.ResumeSessionRequest) (*acp.ResumeSessionResponse, error) {
+			return &acp.ResumeSessionResponse{}, nil
+		},
+		Prompt: func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
+			first.Do(func() {
+				close(inFlight)
+				<-release
+			})
+			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+		},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	session := connectAndOpen(t, testClient(t), agent)
 
+	resumed, _, err := session.Conn().ResumeSession(t.Context(), &acp.ResumeSessionRequest{SessionID: session.ID(), Cwd: "/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	firstTurn := make(chan error, 1)
 	go func() {
 		_, err := session.Prompt(context.Background(), &acp.PromptParams{})
@@ -344,7 +355,8 @@ func TestASecondConcurrentPromptIsRefused(t *testing.T) {
 	// in flight, rather than a sleep long enough to hope it is.
 	<-inFlight
 
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); !errors.Is(err, acp.ErrPromptInProgress) {
+	if _, err := resumed.Prompt(t.Context(), nil); !errors.Is(err, acp.ErrPromptInProgress) {
+		close(release)
 		t.Fatalf("the second prompt failed with %v, want ErrPromptInProgress", err)
 	}
 
@@ -355,7 +367,7 @@ func TestASecondConcurrentPromptIsRefused(t *testing.T) {
 
 	// And the rule is per turn, not per session for ever: once the first turn has
 	// ended the next prompt is allowed.
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := resumed.Prompt(t.Context(), nil); err != nil {
 		t.Fatalf("a prompt after the first turn ended failed: %v", err)
 	}
 }
