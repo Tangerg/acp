@@ -73,15 +73,17 @@ func newCompiledForm(schema ElicitationSchema) (*compiledForm, error) {
 	return &compiledForm{schema: resolved, patterns: patterns}, nil
 }
 
-// validateResponse holds an accepting answer to the form. An accept without
-// content is an empty answer, which a schema with required properties refuses.
+// Omitted and null content both mean that no values were submitted. A present
+// object, including an empty one, is subject to the requested form schema.
 func (f *compiledForm) validateResponse(ctx context.Context, response *CreateElicitationResponse) error {
 	action, accepted := response.acceptedAction()
 	if !accepted {
 		return nil
 	}
-	content, _ := action.Content.Get()
-	return f.validate(ctx, content)
+	if content, present := action.Content.Get(); present {
+		return f.validate(ctx, content)
+	}
+	return nil
 }
 
 func (f *compiledForm) validate(ctx context.Context, content map[string]ElicitationContentValue) error {

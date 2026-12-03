@@ -239,8 +239,9 @@ or a URL with `NewURLElicitation(message, id, url)`. Passing it to
 `AgentConn.CreateElicitation` binds the request being served.
 
 Form schemas are compiled before a handler can display them or an agent can send
-them. Answers use the same private compiled constraints, including declared
-email, URI, date and date-time formats. A pure Go ECMAScript engine owns pattern
+them. When an accepted form includes a content object, the SDK validates it
+against the compiled constraints, including email, URI, date and date-time
+formats. Omitted and null content both mean the user supplied no values. A pure Go ECMAScript engine owns pattern
 syntax and matching, with explicit parsing, compilation and execution budgets.
 Budget exhaustion and cancellation are reported as errors, distinct from an
 ordinary non-matching answer.

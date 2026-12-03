@@ -6,6 +6,10 @@ migration instructions.
 
 ## Unreleased
 
+- An accepted form can omit `content` or send `null` even when the form lists
+  required properties. A submitted object still has to include those properties.
+  Call `accepted.Content.Get()` to check whether the user supplied values.
+
 - `elicitation/create` returns invalid params (`-32602`) for an unadvertised
   mode even when the client advertised zero modes. Clients previously returned
   method not found (`-32601`) in that case.

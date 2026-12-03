@@ -3,6 +3,7 @@ package acp_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -153,6 +154,56 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 	value, ok := content["branch"].(*acp.ElicitationContentValueString)
 	if !ok || string(*value) != "main" {
 		t.Errorf("the user answered %#v, want the string main", content["branch"])
+	}
+}
+
+func TestAcceptedFormValidatesOnlySubmittedContent(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		content acp.Opt[map[string]acp.ElicitationContentValue]
+		invalid bool
+	}{
+		{name: "omitted"},
+		{name: "null", content: acp.OptNull[map[string]acp.ElicitationContentValue]()},
+		{name: "empty object", content: acp.OptValue(map[string]acp.ElicitationContentValue{}), invalid: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client, err := acp.NewClient(&acp.ClientConfig{
+				SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
+				RequestPermission: denyingPermission,
+				Elicitation: &acp.ElicitationHandlers{Form: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
+					return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{Content: test.content}}, nil
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var answer *acp.CreateElicitationResponse
+			var askErr error
+			agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
+				schema := formSchema()
+				schema.Required = acp.OptValue([]string{"branch"})
+				answer, askErr = session.CreateElicitation(ctx, acp.NewFormElicitation("Which branch?", schema))
+				return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+			})
+			session := connectAndOpen(t, client, agent)
+			if _, err := session.Prompt(t.Context(), &acp.PromptParams{}); err != nil {
+				t.Fatal(err)
+			}
+			if test.invalid {
+				if !errors.Is(askErr, &acp.Error{Code: acp.ErrorCodeInternalError}) {
+					t.Fatalf("submitted empty object returned %v, want a handler error", askErr)
+				}
+				return
+			}
+			if askErr != nil {
+				t.Fatal(askErr)
+			}
+			accepted, ok := answer.Value.(*acp.ElicitationAcceptAction)
+			if !ok || accepted.Content.IsNull() != test.content.IsNull() || accepted.Content.IsZero() != test.content.IsZero() {
+				t.Fatalf("accepted content changed on the wire: %#v", answer.Value)
+			}
+		})
 	}
 }
 

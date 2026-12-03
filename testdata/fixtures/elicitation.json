@@ -353,7 +353,7 @@
     {
       "name": "an accepted elicitation with no content",
       "type": "CreateElicitationResponse",
-      "why": "content is optional: the user may accept a form that asked for nothing",
+      "why": "an accepted response may omit content",
       "input": {
         "action": "accept"
       },
@@ -365,7 +365,7 @@
     {
       "name": "an accepted elicitation with null content",
       "type": "CreateElicitationResponse",
-      "why": "the schema permits null here, which is a state of its own and not the absent one",
+      "why": "explicit null has its own wire spelling and the same meaning as omitted content",
       "input": {
         "action": "accept",
         "content": null
