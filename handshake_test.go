@@ -44,7 +44,7 @@ func TestAClientServesNothingBeforeItsHandshakeIsAnswered(t *testing.T) {
 		t.Fatalf("NewClient: %v", err)
 	}
 
-	stream, connected, ctx := rawAgentPending(t, client)
+	stream, connected, ctx := rawAgentPending(t, client, nil)
 
 	// The client's own initialize, taken off the wire and deliberately not
 	// answered yet. This is the window the test is about.
@@ -202,7 +202,7 @@ func TestAClientDropsInvalidAuthenticationMethods(t *testing.T) {
 
 	for name, answer := range tests {
 		t.Run(name, func(t *testing.T) {
-			stream, connected, ctx := rawAgentPending(t, testClient(t))
+			stream, connected, ctx := rawAgentPending(t, testClient(t), nil)
 			handshake := expectCall(ctx, t, stream, "initialize")
 			answerCall(ctx, t, stream, handshake, answer)
 
@@ -328,7 +328,7 @@ func TestAClientServesWhatTheAgentSendsAfterAnswering(t *testing.T) {
 			t.Fatalf("NewClient: %v", err)
 		}
 
-		stream, connected, ctx := rawAgentPending(t, client)
+		stream, connected, ctx := rawAgentPending(t, client, nil)
 		handshake := expectCall(ctx, t, stream, "initialize")
 
 		// The answer, then a request and a notification with no gap: an agent may

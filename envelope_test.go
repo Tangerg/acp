@@ -249,7 +249,12 @@ func rawClientFor(t *testing.T, agent *acp.Agent) (acp.Connection, context.Conte
 func rawAgentFor(t *testing.T, client *acp.Client) (*acp.ClientConn, acp.Connection, context.Context) {
 	t.Helper()
 
-	stream, connected, ctx := rawAgentPending(t, client)
+	return rawAgentWithWrites(t, client, nil)
+}
+
+func rawAgentWithWrites(t *testing.T, client *acp.Client, before beforeWrite) (*acp.ClientConn, acp.Connection, context.Context) {
+	t.Helper()
+	stream, connected, ctx := rawAgentPending(t, client, before)
 	if err := answerHandshake(ctx, stream); err != nil {
 		t.Fatalf("answering the handshake: %v", err)
 	}
@@ -267,6 +272,7 @@ func rawAgentFor(t *testing.T, client *acp.Client) (*acp.ClientConn, acp.Connect
 func rawAgentPending(
 	t *testing.T,
 	client *acp.Client,
+	before beforeWrite,
 ) (acp.Connection, <-chan connectResult, context.Context) {
 	t.Helper()
 
@@ -280,12 +286,45 @@ func rawAgentPending(
 	}
 	t.Cleanup(func() { _ = stream.Close() })
 
+	var transport acp.Transport = clientSide
+	if before != nil {
+		transport = &observedTransport{Transport: clientSide, before: before}
+	}
 	connected := make(chan connectResult, 1)
 	go func() {
-		conn, err := client.Connect(ctx, clientSide)
+		conn, err := client.Connect(ctx, transport)
 		connected <- connectResult{conn: conn, err: err}
 	}()
 	return stream, connected, ctx
+}
+
+// beforeWrite observes or pauses a write at the transport boundary. Every
+// unpaused message still travels between the real client and its raw peer.
+type beforeWrite func(context.Context, jsonrpc.Message) error
+
+type observedTransport struct {
+	acp.Transport
+	before beforeWrite
+}
+
+func (t *observedTransport) Connect(ctx context.Context) (acp.Connection, error) {
+	c, err := t.Transport.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &observedConnection{Connection: c, before: t.before}, nil
+}
+
+type observedConnection struct {
+	acp.Connection
+	before beforeWrite
+}
+
+func (c *observedConnection) Write(ctx context.Context, message jsonrpc.Message) error {
+	if err := c.before(ctx, message); err != nil {
+		return err
+	}
+	return c.Connection.Write(ctx, message)
 }
 
 // A connectResult carries what Connect returned, because the test drives the

@@ -254,3 +254,15 @@ The planner now walks the element chain once to reject nested unions for which
 the emitter has no codec. Temporarily bypassing that check made the command
 publish the bad schema and the release test fail. A standalone build of the
 generator reproduced the committed SDK and the restricted export list.
+
+### Client cancellation at the peer
+
+The old deadline test released its stub before its deadline expired. The
+replacement waits for the caller's deadline while a real client is paused at
+the prompt write, then checks both messages at the peer. The permissions test
+observes the reply and the application callback before a cancellation starts,
+during its write and after it completes, for active and idle sessions. These
+tests replace manual turn registration and a transport that fabricated replies
+by calling the client's private response registry. Removing the prompt-write
+wait or allowing a cancelled turn to open a dialog failed the corresponding
+peer test in each case.

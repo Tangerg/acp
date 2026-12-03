@@ -10,111 +10,99 @@ import (
 	"time"
 
 	"github.com/Tangerg/acp"
+	"github.com/Tangerg/acp/internal/jsontest"
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
 // A turn's lifetime, and the three things that used to be confused with it: the
 // request that carries it, the caller waiting on it, and the handler serving it.
 
-// A permission request that arrives after a cancellation has begun is answered
-// cancelled, and the user never sees it.
-//
-// The registration said so and the connection did not do it. The request was not
-// yet on record when registration tried to claim the right to answer it, so the
-// claim failed, registration returned as though nothing had happened, and the
-// dialog opened for a turn the user had already cancelled.
-func TestAPermissionRequestArrivingAfterCancellationNeverReachesTheUser(t *testing.T) {
-	asked := make(chan struct{}, 1)
-	client, err := acp.NewClient(&acp.ClientConfig{
-		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
-			asked <- struct{}{}
-			return &acp.RequestPermissionResponse{
-				Outcome: &acp.SelectedPermissionOutcome{OptionID: "yes"},
-			}, nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("NewClient: %v", err)
-	}
+// A committed cancellation suppresses a dialog only for its active turn.
+func TestPermissionRequestsDuringSessionCancellation(t *testing.T) {
+	for name, active := range map[string]bool{"active turn": true, "idle session": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				asked := make(chan struct{}, 1)
+				client, err := acp.NewClient(&acp.ClientConfig{
+					SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
+					RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
+						asked <- struct{}{}
+						return &acp.RequestPermissionResponse{Outcome: &acp.SelectedPermissionOutcome{OptionID: "yes"}}, nil
+					},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				hold, release := context.WithCancel(t.Context())
+				defer release()
+				writing := make(chan struct{})
+				conn, peer, ctx := rawAgentWithWrites(t, client, func(writeCtx context.Context, m jsonrpc.Message) error {
+					if req, ok := m.(*jsonrpc.Request); ok && req.Method == "session/cancel" {
+						close(writing)
+						select {
+						case <-hold.Done():
+						case <-writeCtx.Done():
+							return writeCtx.Err()
+						}
+					}
+					return nil
+				})
+				session := openSession(ctx, t, conn, peer)
+				prompted := make(chan error, 1)
+				var prompt *jsonrpc.Request
+				if active {
+					go func() { _, err := session.Prompt(ctx, nil); prompted <- err }()
+					prompt = expectCall(ctx, t, peer, "session/prompt")
+				}
+				permission := func(id int64, wantDialog bool) {
+					t.Helper()
+					reply := roundTrip(ctx, t, peer, id, "session/request_permission",
+						`{"sessionId":"sess-1","toolCall":{"toolCallId":"call-1"},`+
+							`"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}`)
+					want := `{"outcome":{"outcome":"cancelled"}}`
+					if wantDialog {
+						want = `{"outcome":{"outcome":"selected","optionId":"yes"}}`
+					}
+					equal, err := jsontest.Equivalent(reply.Result, []byte(want))
+					if reply.Error != nil || err != nil || !equal {
+						t.Fatalf("permission %d: result %s, error %s, want %s", id, reply.Result, reply.Error, want)
+					}
+					select {
+					case <-asked:
+						if !wantDialog {
+							t.Fatalf("permission %d opened a cancelled dialog", id)
+						}
+					default:
+						if wantDialog {
+							t.Fatalf("permission %d did not reach the handler", id)
+						}
+					}
+				}
+				abandoned, stop := context.WithCancel(ctx)
+				stop()
+				if err := session.Cancel(abandoned, nil); !errors.Is(err, context.Canceled) {
+					t.Fatalf("Cancel on expired context: %v", err)
+				}
+				permission(76, true)
 
-	conn, stream, ctx := rawAgentFor(t, client)
-	session := openSession(ctx, t, conn, stream)
-
-	// A turn, then a cancellation of it. Cancel is synchronous about the state it
-	// establishes, so what follows is not a race: the session is cancelling before
-	// the permission request is written.
-	prompted := make(chan error, 1)
-	go func() {
-		_, err := session.Prompt(context.Background(), &acp.PromptParams{})
-		prompted <- err
-	}()
-	prompt := expectCall(ctx, t, stream, "session/prompt")
-
-	cancelled := make(chan error, 1)
-	go func() { cancelled <- session.Cancel(context.Background(), nil) }()
-	expectNotification(ctx, t, stream, "session/cancel")
-	if err := <-cancelled; err != nil {
-		t.Fatalf("Cancel: %v", err)
-	}
-
-	answer := roundTrip(ctx, t, stream, 77, "session/request_permission",
-		`{"sessionId":"sess-1","toolCall":{"toolCallId":"call-1"},`+
-			`"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}`)
-	if answer.Error != nil {
-		t.Fatalf("the permission request was refused: %v", answer.Error)
-	}
-	if got := string(answer.Result); !strings.Contains(got, `"cancelled"`) {
-		t.Fatalf("the permission request was answered %s, want the cancelled outcome", got)
-	}
-	select {
-	case <-asked:
-		t.Fatal("the RequestPermission handler ran for a turn the user had already cancelled, so a " +
-			"dialog opened whose answer was going to be thrown away")
-	default:
-	}
-
-	// And the turn still ends the way the protocol says it does.
-	answerCall(ctx, t, stream, prompt, `{"stopReason":"cancelled"}`)
-	if err := <-prompted; err != nil {
-		t.Fatalf("Prompt: %v", err)
-	}
-}
-
-func TestAPermissionRequestOutsideAPromptIsDispatched(t *testing.T) {
-	asked := make(chan struct{}, 1)
-	client, err := acp.NewClient(&acp.ClientConfig{
-		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
-			asked <- struct{}{}
-			return &acp.RequestPermissionResponse{
-				Outcome: &acp.SelectedPermissionOutcome{OptionID: "yes"},
-			}, nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("NewClient: %v", err)
-	}
-
-	conn, stream, ctx := rawAgentFor(t, client)
-	openSession(ctx, t, conn, stream)
-	answer := roundTrip(ctx, t, stream, 76, "session/request_permission",
-		`{"sessionId":"sess-1","toolCall":{"toolCallId":"call-0"},`+
-			`"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}`)
-	if answer.Error != nil {
-		t.Fatalf("permission outside a prompt was refused: %v", answer.Error)
-	}
-	if got := string(answer.Result); !strings.Contains(got, `"selected"`) {
-		t.Fatalf("permission outside a prompt was answered %s, want the handler's selection", got)
-	}
-	select {
-	case <-asked:
-	default:
-		t.Fatal("a valid permission request outside a prompt never reached the user")
+				cancelled := make(chan error, 1)
+				go func() { cancelled <- session.Cancel(ctx, nil) }()
+				<-writing
+				permission(77, !active)
+				release()
+				expectNotification(ctx, t, peer, "session/cancel")
+				if err := <-cancelled; err != nil {
+					t.Fatal(err)
+				}
+				permission(78, !active)
+				if active {
+					answerCall(ctx, t, peer, prompt, `{"stopReason":"cancelled"}`)
+					if err := <-prompted; err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+		})
 	}
 }
 
@@ -285,81 +273,59 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 	})
 }
 
-type observingTransport struct {
-	acp.Transport
-	method string
-	began  chan<- struct{}
-}
-
-func (t *observingTransport) Connect(ctx context.Context) (acp.Connection, error) {
-	connection, err := t.Transport.Connect(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &observingConnection{Connection: connection, method: t.method, began: t.began}, nil
-}
-
-type observingConnection struct {
-	acp.Connection
-	method string
-	began  chan<- struct{}
-}
-
-// A permission answer that has been claimed but is still blocked in Write is
-// still pending from the agent's point of view. This wrapper makes that interval
-// deterministic and records if session/cancel attempts to overtake it.
-type orderedCancellationTransport struct {
-	acp.Transport
-	responseBegan chan<- struct{}
-	release       <-chan struct{}
-	cancelBegan   chan<- struct{}
-}
-
-func (t *orderedCancellationTransport) Connect(ctx context.Context) (acp.Connection, error) {
-	connection, err := t.Transport.Connect(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &orderedCancellationConnection{
-		Connection:    connection,
-		responseBegan: t.responseBegan,
-		release:       t.release,
-		cancelBegan:   t.cancelBegan,
-	}, nil
-}
-
-type orderedCancellationConnection struct {
-	acp.Connection
-	responseBegan chan<- struct{}
-	release       <-chan struct{}
-	cancelBegan   chan<- struct{}
-}
-
-func (c *orderedCancellationConnection) Write(ctx context.Context, message jsonrpc.Message) error {
-	switch message := message.(type) {
-	case *jsonrpc.Response:
-		c.responseBegan <- struct{}{}
+// Once cancellation starts, the client must finish it even if the caller's
+// deadline expires before the prompt reaches the peer.
+func TestSessionCancellationCannotOvertakeItsPromptWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{})
+		cancelBegan := make(chan struct{})
+		hold, release := context.WithCancel(t.Context())
+		defer release()
+		conn, peer, ctx := rawAgentWithWrites(t, testClient(t), func(writeCtx context.Context, m jsonrpc.Message) error {
+			if req, ok := m.(*jsonrpc.Request); ok {
+				switch req.Method {
+				case "session/prompt":
+					close(entered)
+					select {
+					case <-hold.Done():
+					case <-writeCtx.Done():
+						return writeCtx.Err()
+					}
+				case "session/cancel":
+					close(cancelBegan)
+				}
+			}
+			return nil
+		})
+		session := openSession(ctx, t, conn, peer)
+		prompted := make(chan error, 1)
+		go func() { _, err := session.Prompt(ctx, nil); prompted <- err }()
+		<-entered
+		deadline, stop := context.WithTimeout(ctx, time.Second)
+		defer stop()
+		cancelled := make(chan error, 1)
+		go func() { cancelled <- session.Cancel(deadline, nil) }()
+		synctest.Wait()
+		<-deadline.Done()
+		synctest.Wait()
 		select {
-		case <-c.release:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	case *jsonrpc.Request:
-		if message.Method == "session/cancel" {
-			c.cancelBegan <- struct{}{}
-		}
-	}
-	return c.Connection.Write(ctx, message)
-}
-
-func (c *observingConnection) Write(ctx context.Context, message jsonrpc.Message) error {
-	if request, ok := message.(*jsonrpc.Request); ok && request.Method == c.method {
-		select {
-		case c.began <- struct{}{}:
+		case <-cancelBegan:
+			t.Fatal("cancellation reached the transport before the prompt")
+		case err := <-cancelled:
+			t.Fatalf("cancellation returned while its prompt was blocked: %v", err)
 		default:
 		}
-	}
-	return c.Connection.Write(ctx, message)
+		release()
+		prompt := expectCall(ctx, t, peer, "session/prompt")
+		expectNotification(ctx, t, peer, "session/cancel")
+		if err := <-cancelled; err != nil {
+			t.Fatalf("committed cancellation failed: %v", err)
+		}
+		answerCall(ctx, t, peer, prompt, `{"stopReason":"cancelled"}`)
+		if err := <-prompted; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // openSession runs session/new against a hand-driven agent and returns the handle
@@ -439,38 +405,25 @@ func TestCancellationWaitsForAClaimedPermissionAnswerToReachTheWire(t *testing.T
 			t.Fatalf("NewClient: %v", err)
 		}
 
-		clientSide, agentSide := acp.NewInMemoryTransports()
 		responseBegan := make(chan struct{}, 1)
 		release := make(chan struct{})
 		cancelBegan := make(chan struct{}, 1)
-		transport := &orderedCancellationTransport{
-			Transport:     clientSide,
-			responseBegan: responseBegan,
-			release:       release,
-			cancelBegan:   cancelBegan,
-		}
-		ctx, stop := context.WithTimeout(context.Background(), deadlockGuard)
-		defer stop()
-		stream, err := agentSide.Connect(ctx)
-		if err != nil {
-			t.Fatalf("connect raw agent: %v", err)
-		}
-		defer stream.Close() //nolint:errcheck // test cleanup.
-
-		connected := make(chan connectResult, 1)
-		go func() {
-			conn, err := client.Connect(ctx, transport)
-			connected <- connectResult{conn: conn, err: err}
-		}()
-		if err := answerHandshake(ctx, stream); err != nil {
-			t.Fatalf("answer handshake: %v", err)
-		}
-		result := <-connected
-		if result.err != nil {
-			t.Fatalf("Client.Connect: %v", result.err)
-		}
-		conn := result.conn
-		defer conn.Close() //nolint:errcheck // test cleanup.
+		conn, stream, ctx := rawAgentWithWrites(t, client, func(writeCtx context.Context, m jsonrpc.Message) error {
+			switch m := m.(type) {
+			case *jsonrpc.Response:
+				responseBegan <- struct{}{}
+				select {
+				case <-release:
+				case <-writeCtx.Done():
+					return writeCtx.Err()
+				}
+			case *jsonrpc.Request:
+				if m.Method == "session/cancel" {
+					cancelBegan <- struct{}{}
+				}
+			}
+			return nil
+		})
 		session := openSession(ctx, t, conn, stream)
 
 		prompted := make(chan error, 1)
@@ -527,34 +480,13 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 			t.Fatalf("NewClient: %v", err)
 		}
 
-		clientSide, agentSide := acp.NewInMemoryTransports()
 		startedCancel := make(chan struct{}, 1)
-		observed := &observingTransport{
-			Transport: clientSide,
-			method:    "session/cancel",
-			began:     startedCancel,
-		}
-		ctx, stop := context.WithTimeout(context.Background(), deadlockGuard)
-		defer stop()
-		stream, err := agentSide.Connect(ctx)
-		if err != nil {
-			t.Fatalf("connect raw agent: %v", err)
-		}
-		defer stream.Close() //nolint:errcheck // test cleanup.
-		connected := make(chan connectResult, 1)
-		go func() {
-			conn, err := client.Connect(ctx, observed)
-			connected <- connectResult{conn: conn, err: err}
-		}()
-		if err := answerHandshake(ctx, stream); err != nil {
-			t.Fatalf("answer handshake: %v", err)
-		}
-		result := <-connected
-		if result.err != nil {
-			t.Fatalf("Client.Connect: %v", result.err)
-		}
-		conn := result.conn
-		defer conn.Close() //nolint:errcheck // test cleanup.
+		conn, stream, ctx := rawAgentWithWrites(t, client, func(_ context.Context, m jsonrpc.Message) error {
+			if req, ok := m.(*jsonrpc.Request); ok && req.Method == "session/cancel" {
+				startedCancel <- struct{}{}
+			}
+			return nil
+		})
 		session := openSession(ctx, t, conn, stream)
 
 		prompted := make(chan error, 1)
