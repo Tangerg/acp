@@ -40,54 +40,25 @@ type ElicitationHandlers struct {
 	Complete func(ctx context.Context, conn *ClientConn, notification *CompleteElicitationNotification)
 }
 
-// check refuses a group that renders no mode, and a completion handler no mode
-// could reach.
-func (e *ElicitationHandlers) check() error {
+// capabilities derives the modes the configured handlers can render.
+func (e *ElicitationHandlers) capabilities() (Opt[ElicitationCapabilities], error) {
+	var absent Opt[ElicitationCapabilities]
 	if e == nil {
-		return nil
+		return absent, nil
 	}
-	if e.Form == nil && e.URL == nil {
-		return errors.New("acp: ElicitationHandlers serves neither mode; set Form, URL, or both")
-	}
-	if e.URL == nil && e.Complete != nil {
-		return errors.New("acp: ElicitationHandlers.Complete is set without URL, so it could never run")
-	}
-	return nil
-}
-
-// capabilities derives the advertisement. A mode without a handler is absent
-// rather than false: a present `{}` is the only yes.
-func (e *ElicitationHandlers) capabilities() Opt[ElicitationCapabilities] {
-	if e == nil {
-		return Opt[ElicitationCapabilities]{}
-	}
-	var advertised ElicitationCapabilities
+	var modes ElicitationCapabilities
 	if e.Form != nil {
-		advertised.Form = OptValue(ElicitationFormCapabilities{})
+		elicitationForm.set(&modes)
 	}
-	if e.URL != nil {
-		advertised.URL = OptValue(ElicitationURLCapabilities{})
+	switch {
+	case e.URL != nil:
+		elicitationURL.set(&modes)
+	case e.Complete != nil:
+		return absent, errors.New("acp: ElicitationHandlers.Complete requires URL")
+	case e.Form == nil:
+		return absent, errors.New("acp: ElicitationHandlers requires Form, URL, or both")
 	}
-	return OptValue(advertised)
-}
-
-// unserved reports the modes a stated advertisement claims that no handler
-// renders. Advertising fewer modes than the handlers serve is the client's
-// choice.
-func (e *ElicitationHandlers) unserved(stated ClientCapabilities) []string {
-	var unserved []string
-	for _, mode := range []struct {
-		elicitationMode
-		served bool
-	}{
-		{elicitationForm, e != nil && e.Form != nil},
-		{elicitationURL, e != nil && e.URL != nil},
-	} {
-		if mode.advertisedIn(stated) && !mode.served {
-			unserved = append(unserved, mode.capability+" advertises a mode with no handler that renders it")
-		}
-	}
-	return unserved
+	return OptValue(modes), nil
 }
 
 // CreateElicitationParams describes a form or URL interaction. Construct it with
@@ -240,37 +211,37 @@ type elicitationMode struct {
 	parameterCapability
 	// leaf is the capability's path under clientCapabilities.
 	leaf string
-	get  func(ElicitationCapabilities) bool
+	capabilityField[ElicitationCapabilities]
 }
 
 // advertisedIn reads the mode from a client advertisement; an absent elicitation
 // object advertises no mode.
-func (m elicitationMode) advertisedIn(client ClientCapabilities) bool {
+func (m elicitationMode) advertisedIn(client *ClientCapabilities) bool {
 	elicitation, _ := client.Elicitation.Get()
-	return m.get(elicitation)
+	return m.get(&elicitation)
 }
 
-func newElicitationMode(tag, leaf string, get func(ElicitationCapabilities) bool) elicitationMode {
-	mode := elicitationMode{leaf: leaf, get: get}
+func newElicitationMode(tag, leaf string, field capabilityField[ElicitationCapabilities]) elicitationMode {
+	mode := elicitationMode{leaf: leaf, capabilityField: field}
 	mode.parameterCapability = parameterCapability{
 		value:      fmt.Sprintf("a %q elicitation", tag),
 		capability: "clientCapabilities." + leaf,
-		advertised: func(n *Negotiated) bool { return mode.advertisedIn(n.ClientCapabilities) },
+		advertised: func(n *Negotiated) bool { return mode.advertisedIn(&n.ClientCapabilities) },
 	}
 	return mode
 }
 
 var (
 	elicitationForm = newElicitationMode(createElicitationRequestValueFormTag, "elicitation.form",
-		func(c ElicitationCapabilities) bool { return hasCapability(c.Form) })
+		objectField(func(c *ElicitationCapabilities) *Opt[ElicitationFormCapabilities] { return &c.Form }))
 	elicitationURL = newElicitationMode(createElicitationRequestValueURLTag, "elicitation.url",
-		func(c ElicitationCapabilities) bool { return hasCapability(c.URL) })
+		objectField(func(c *ElicitationCapabilities) *Opt[ElicitationURLCapabilities] { return &c.URL }))
 )
 
 // anyElicitationMode reports whether a client can render anything. The RFD is
 // explicit that a present elicitation object with no mode advertises no modes,
 // so it does not advertise the method either.
-func anyElicitationMode(client ClientCapabilities) bool {
+func anyElicitationMode(client *ClientCapabilities) bool {
 	return elicitationForm.advertisedIn(client) || elicitationURL.advertisedIn(client)
 }
 

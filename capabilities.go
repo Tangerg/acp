@@ -27,9 +27,28 @@ type methodCapability interface {
 type capabilityLeaf[Capabilities any] struct {
 	leafPath string
 	// of picks the side of the agreement the leaf belongs to.
-	of  func(*Negotiated) Capabilities
-	get func(Capabilities) bool
-	set func(*Capabilities)
+	of func(*Negotiated) *Capabilities
+	capabilityField[Capabilities]
+}
+
+type capabilityField[C any] struct {
+	get func(*C) bool
+	set func(*C)
+}
+
+func boolField[C any](field func(*C) *bool) capabilityField[C] {
+	return capabilityField[C]{
+		get: func(c *C) bool { return *field(c) },
+		set: func(c *C) { *field(c) = true },
+	}
+}
+
+func objectField[C, V any](field func(*C) *Opt[V]) capabilityField[C] {
+	var empty V
+	return capabilityField[C]{
+		get: func(c *C) bool { return hasCapability(*field(c)) },
+		set: func(c *C) { *field(c) = OptValue(empty) },
+	}
 }
 
 func (c capabilityLeaf[Capabilities]) path() string { return c.leafPath }
@@ -40,27 +59,23 @@ func (c capabilityLeaf[Capabilities]) advertisedBy(agreed *Negotiated) bool {
 
 func agentLeaf(
 	leaf string,
-	get func(AgentCapabilities) bool,
-	set func(*AgentCapabilities),
+	field capabilityField[AgentCapabilities],
 ) capabilityLeaf[AgentCapabilities] {
 	return capabilityLeaf[AgentCapabilities]{
-		leafPath: "agentCapabilities." + leaf,
-		of:       func(agreed *Negotiated) AgentCapabilities { return agreed.AgentCapabilities },
-		get:      get,
-		set:      set,
+		leafPath:        "agentCapabilities." + leaf,
+		of:              func(agreed *Negotiated) *AgentCapabilities { return &agreed.AgentCapabilities },
+		capabilityField: field,
 	}
 }
 
 func clientLeaf(
 	leaf string,
-	get func(ClientCapabilities) bool,
-	set func(*ClientCapabilities),
+	field capabilityField[ClientCapabilities],
 ) capabilityLeaf[ClientCapabilities] {
 	return capabilityLeaf[ClientCapabilities]{
-		leafPath: "clientCapabilities." + leaf,
-		of:       func(agreed *Negotiated) ClientCapabilities { return agreed.ClientCapabilities },
-		get:      get,
-		set:      set,
+		leafPath:        "clientCapabilities." + leaf,
+		of:              func(agreed *Negotiated) *ClientCapabilities { return &agreed.ClientCapabilities },
+		capabilityField: field,
 	}
 }
 
@@ -81,30 +96,22 @@ var gates = map[string]methodCapability{
 	methodCancelRequest:            nil,
 
 	methodSessionLoad: agentLeaf("loadSession",
-		func(c AgentCapabilities) bool { return c.LoadSession },
-		func(c *AgentCapabilities) { c.LoadSession = true }),
+		boolField(func(c *AgentCapabilities) *bool { return &c.LoadSession })),
 	methodLogout: agentLeaf("auth.logout",
-		func(c AgentCapabilities) bool { return hasCapability(c.Auth.Logout) },
-		func(c *AgentCapabilities) { c.Auth.Logout = OptValue(LogoutCapabilities{}) }),
+		objectField(func(c *AgentCapabilities) *Opt[LogoutCapabilities] { return &c.Auth.Logout })),
 	methodSessionList: agentLeaf("sessionCapabilities.list",
-		func(c AgentCapabilities) bool { return hasCapability(c.SessionCapabilities.List) },
-		func(c *AgentCapabilities) { c.SessionCapabilities.List = OptValue(SessionListCapabilities{}) }),
+		objectField(func(c *AgentCapabilities) *Opt[SessionListCapabilities] { return &c.SessionCapabilities.List })),
 	methodSessionDelete: agentLeaf("sessionCapabilities.delete",
-		func(c AgentCapabilities) bool { return hasCapability(c.SessionCapabilities.Delete) },
-		func(c *AgentCapabilities) { c.SessionCapabilities.Delete = OptValue(SessionDeleteCapabilities{}) }),
+		objectField(func(c *AgentCapabilities) *Opt[SessionDeleteCapabilities] { return &c.SessionCapabilities.Delete })),
 	methodSessionResume: agentLeaf("sessionCapabilities.resume",
-		func(c AgentCapabilities) bool { return hasCapability(c.SessionCapabilities.Resume) },
-		func(c *AgentCapabilities) { c.SessionCapabilities.Resume = OptValue(SessionResumeCapabilities{}) }),
+		objectField(func(c *AgentCapabilities) *Opt[SessionResumeCapabilities] { return &c.SessionCapabilities.Resume })),
 	methodSessionClose: agentLeaf("sessionCapabilities.close",
-		func(c AgentCapabilities) bool { return hasCapability(c.SessionCapabilities.Close) },
-		func(c *AgentCapabilities) { c.SessionCapabilities.Close = OptValue(SessionCloseCapabilities{}) }),
+		objectField(func(c *AgentCapabilities) *Opt[SessionCloseCapabilities] { return &c.SessionCapabilities.Close })),
 
 	methodFsReadTextFile: clientLeaf("fs.readTextFile",
-		func(c ClientCapabilities) bool { return c.Fs.ReadTextFile },
-		func(c *ClientCapabilities) { c.Fs.ReadTextFile = true }),
+		boolField(func(c *ClientCapabilities) *bool { return &c.Fs.ReadTextFile })),
 	methodFsWriteTextFile: clientLeaf("fs.writeTextFile",
-		func(c ClientCapabilities) bool { return c.Fs.WriteTextFile },
-		func(c *ClientCapabilities) { c.Fs.WriteTextFile = true }),
+		boolField(func(c *ClientCapabilities) *bool { return &c.Fs.WriteTextFile })),
 	// One boolean for all five terminal methods, which is why the handler group
 	// is all five or none.
 	methodTerminalCreate:      terminalCapability,
@@ -116,13 +123,12 @@ var gates = map[string]methodCapability{
 	// The elicitation modes gate a parameter rather than a method; the method is
 	// available when any mode is. elicitation/complete exists only to finish a
 	// URL elicitation, so the url mode gates it.
-	methodElicitationCreate:   clientLeaf("elicitation", anyElicitationMode, nil),
-	methodElicitationComplete: clientLeaf(elicitationURL.leaf, elicitationURL.advertisedIn, nil),
+	methodElicitationCreate:   clientLeaf("elicitation", capabilityField[ClientCapabilities]{get: anyElicitationMode}),
+	methodElicitationComplete: clientLeaf(elicitationURL.leaf, capabilityField[ClientCapabilities]{get: elicitationURL.advertisedIn}),
 }
 
 var terminalCapability = clientLeaf("terminal",
-	func(c ClientCapabilities) bool { return c.Terminal },
-	func(c *ClientCapabilities) { c.Terminal = true })
+	boolField(func(c *ClientCapabilities) *bool { return &c.Terminal }))
 
 // hasCapability reads a capability object: a present `{}` is the only yes, and
 // both absent and null are no.
@@ -147,7 +153,7 @@ func advertise[Capabilities any](serves func(method string) bool) Capabilities {
 func unservedMethods[Capabilities any](stated Capabilities, serves func(method string) bool) []string {
 	var unserved []string
 	for _, method := range slices.Sorted(maps.Keys(gates)) {
-		if leaf, ok := gates[method].(capabilityLeaf[Capabilities]); ok && leaf.get(stated) && !serves(method) {
+		if leaf, ok := gates[method].(capabilityLeaf[Capabilities]); ok && leaf.get(&stated) && !serves(method) {
 			unserved = append(unserved, leaf.path()+" advertises "+method+" without the handler that serves it")
 		}
 	}

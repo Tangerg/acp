@@ -194,7 +194,7 @@ func TestTheTerminalOperations(t *testing.T) {
 // The terminal handlers are all five or none, because the capability is one
 // boolean. A partial set is a client that would refuse a method it advertised.
 func TestAPartialTerminalHandlerSetIsRefused(t *testing.T) {
-	_, err := acp.NewClient(&acp.ClientConfig{
+	config := &acp.ClientConfig{
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Terminal: &acp.TerminalHandlers{
@@ -202,13 +202,17 @@ func TestAPartialTerminalHandlerSetIsRefused(t *testing.T) {
 				return &acp.CreateTerminalResponse{TerminalID: "term-1"}, nil
 			},
 		},
-	})
-	if err == nil {
-		t.Fatal("a client with one of five terminal handlers was accepted")
 	}
-	for _, missing := range []string{"Kill", "Output", "Release", "WaitForExit"} {
-		if !strings.Contains(err.Error(), missing) {
-			t.Errorf("the failure does not name the missing %s handler: %v", missing, err)
+	for _, stated := range []*acp.ClientCapabilities{nil, {}} {
+		config.Capabilities = stated
+		_, err := acp.NewClient(config)
+		if err == nil {
+			t.Fatal("a client with one of five terminal handlers was accepted")
+		}
+		for _, missing := range []string{"terminal/kill", "terminal/output", "terminal/release", "terminal/wait_for_exit"} {
+			if !strings.Contains(err.Error(), missing) {
+				t.Errorf("the failure does not name the missing %s handler: %v", missing, err)
+			}
 		}
 	}
 }

@@ -69,32 +69,6 @@ type TerminalHandlers struct {
 	Release     func(ctx context.Context, conn *ClientConn, request *ReleaseTerminalRequest) (*ReleaseTerminalResponse, error)
 }
 
-// check refuses a partial set, which would refuse a method it advertised.
-func (t *TerminalHandlers) check() error {
-	if t == nil {
-		return nil
-	}
-	var missing []string
-	for _, handler := range []struct {
-		name string
-		set  bool
-	}{
-		{"Create", t.Create != nil},
-		{"Output", t.Output != nil},
-		{"WaitForExit", t.WaitForExit != nil},
-		{"Kill", t.Kill != nil},
-		{"Release", t.Release != nil},
-	} {
-		if !handler.set {
-			missing = append(missing, handler.name)
-		}
-	}
-	if len(missing) > 0 {
-		return fmt.Errorf("acp: TerminalHandlers is incomplete; missing: %v", missing)
-	}
-	return nil
-}
-
 // A Client owns the handlers and capabilities its connections share. One client
 // may connect to many agents.
 type Client struct {
@@ -114,12 +88,6 @@ func NewClient(config *ClientConfig) (*Client, error) {
 	}
 	if config.SessionUpdate == nil || config.RequestPermission == nil {
 		return nil, errors.New("acp: ClientConfig requires SessionUpdate and RequestPermission")
-	}
-	if err := config.Terminal.check(); err != nil {
-		return nil, err
-	}
-	if err := config.Elicitation.check(); err != nil {
-		return nil, err
 	}
 	limits, err := config.Limits.resolve()
 	if err != nil {
@@ -173,13 +141,28 @@ func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 }
 
 func (c *ClientConfig) resolveCapabilities(serves func(method string) bool) (ClientCapabilities, error) {
+	if c.Terminal != nil {
+		if missing := unservedMethods(ClientCapabilities{Terminal: true}, serves); len(missing) > 0 {
+			return ClientCapabilities{}, fmt.Errorf("acp: incomplete TerminalHandlers: %v", missing)
+		}
+	}
+	modes, err := c.Elicitation.capabilities()
+	if err != nil {
+		return ClientCapabilities{}, err
+	}
 	if c.Capabilities == nil {
 		derived := advertise[ClientCapabilities](serves)
-		derived.Elicitation = c.Elicitation.capabilities()
+		derived.Elicitation = modes
 		return derived, nil
 	}
 	stated := deepCopy(*c.Capabilities)
-	unserved := append(unservedMethods(stated, serves), c.Elicitation.unserved(stated)...)
+	unserved := unservedMethods(stated, serves)
+	available, _ := modes.Get()
+	for _, mode := range []elicitationMode{elicitationForm, elicitationURL} {
+		if mode.advertisedIn(&stated) && !mode.get(&available) {
+			unserved = append(unserved, mode.capability+" advertises a mode with no handler that renders it")
+		}
+	}
 	if len(unserved) > 0 {
 		return ClientCapabilities{}, fmt.Errorf("acp: ClientConfig.Capabilities: %v", unserved)
 	}
