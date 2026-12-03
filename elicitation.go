@@ -81,7 +81,7 @@ func NewFormElicitation(message string, schema ElicitationSchema) *CreateElicita
 }
 
 // NewURLElicitation prepares an out-of-band interaction. An accepted ID
-// belongs to its connection until completion or eviction at the configured limit.
+// belongs to its connection until completion or connection shutdown.
 func NewURLElicitation(message string, id ElicitationID, url string) *CreateElicitationParams {
 	return &CreateElicitationParams{Message: message, mode: &ElicitationURLMode{ElicitationID: id, URL: url}}
 }

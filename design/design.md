@@ -761,13 +761,12 @@ because their late answer may still own a resource or protocol state.
 Taking an answer out of the registry also ends the need for remote cancellation.
 A waiter can leave while the delivery loop is publishing the answer locally.
 
-An accepted URL can outlive its create request because the protocol makes
-`elicitation/complete` optional. A new acceptance over the limit displaces
-the oldest acceptance. A create or completion in progress reserves its ID
-until its outcome is known. Once the active count reaches the same limit,
-new creates return `ErrLimitExceeded`. Completions
-can still proceed, so the application can retire existing interactions.
-Together these rules bound the two sets to twice the configured limit.
+A URL create reserves a slot until it is refused or the accepted interaction
+completes. At capacity the SDK refuses new creates before sending or displaying
+them. A completion operates on the existing slot. A write that commits no bytes
+restores its accepted state. This enforces identifier uniqueness across the
+connection even when completion is delayed indefinitely or omitted.
+[ACP v1 URL completion](https://agentclientprotocol.com/protocol/v1/elicitation#url-completion)
 
 These counts bound how much state a peer can create. They are not memory proofs
 because one legal message can still be large.
@@ -887,7 +886,7 @@ The identifier is reserved before create work starts, so concurrent requests
 cannot reuse it. The response commits that reservation only for the known
 `accept` action; decline, cancellation, a custom future action, and failure roll
 it back. Once accepted, the ID remains unique until a completion is successfully
-written or the bound described under resource limits forgets it.
+written or the connection closes.
 
 The client publishes its decision after encoding the result and before handing
 it to the transport. A peer can observe the bytes and send a completion during

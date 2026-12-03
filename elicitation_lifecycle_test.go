@@ -234,8 +234,8 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 func TestOutstandingURLBoundRetainsOnlyAcceptedInteractions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	limit := acp.Limits{OutstandingElicitations: 1}
-	finished := make(chan acp.ElicitationID, 2)
+	limit := acp.Limits{OutstandingElicitations: 2}
+	finished := make(chan acp.ElicitationID, 3)
 	client, err := acp.NewClient(&acp.ClientConfig{
 		Limits:            limit,
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
@@ -268,9 +268,13 @@ func TestOutstandingURLBoundRetainsOnlyAcceptedInteractions(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("session did not open")
 	}
+	try := func(id acp.ElicitationID) error {
+		_, err := session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", id, "https://example.invalid/"))
+		return err
+	}
 	create := func(id acp.ElicitationID) {
 		t.Helper()
-		if _, err := session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", id, "https://example.invalid/")); err != nil {
+		if err := try(id); err != nil {
 			t.Fatalf("create %q: %v", id, err)
 		}
 	}
@@ -280,18 +284,23 @@ func TestOutstandingURLBoundRetainsOnlyAcceptedInteractions(t *testing.T) {
 
 	create("original")
 	create("declined")
+	create("second")
+	if err := try("third"); !errors.Is(err, acp.ErrLimitExceeded) {
+		t.Fatalf("new ID at capacity: got %v, want ErrLimitExceeded", err)
+	}
+	if err := try("original"); err == nil || !strings.Contains(err.Error(), "already in use") {
+		t.Fatalf("reused outstanding ID at capacity: %v", err)
+	}
 	if err := complete("original"); err != nil {
-		t.Fatalf("decline displaced the accepted interaction: %v", err)
+		t.Fatalf("complete original at capacity: %v", err)
 	}
-	create("older")
-	create("newer")
-	if err := complete("older"); err == nil || !strings.Contains(err.Error(), "not outstanding") {
-		t.Fatalf("complete evicted interaction: %v", err)
+	create("third")
+	for _, id := range []acp.ElicitationID{"second", "third"} {
+		if err := complete(id); err != nil {
+			t.Fatalf("complete %q: %v", id, err)
+		}
 	}
-	if err := complete("newer"); err != nil {
-		t.Fatalf("complete newest interaction: %v", err)
-	}
-	for _, want := range []acp.ElicitationID{"original", "newer"} {
+	for _, want := range []acp.ElicitationID{"original", "second", "third"} {
 		select {
 		case got := <-finished:
 			if got != want {

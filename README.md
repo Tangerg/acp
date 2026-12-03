@@ -248,9 +248,11 @@ ordinary non-matching answer.
 For URL mode, `accept` is consent to start the out-of-band interaction; it does
 not say the page has finished. Decline, cancellation, and failure release the ID
 immediately. An accepted ID remains unique on that connection until the agent
-sends `elicitation/complete`. Completing is optional. When a new acceptance exceeds
-`Limits.OutstandingElicitations`, it displaces the oldest acceptance. A declined
-or unsent interaction leaves earlier IDs available for completion.
+sends `elicitation/complete`. Completing is optional. When
+`Limits.OutstandingElicitations` is reached, a new local create returns
+`ErrLimitExceeded`. Completing an existing interaction frees its slot.
+The identifier stays reserved for the lifetime of the connection if it is
+never completed. [ACP v1 URL completion](https://agentclientprotocol.com/protocol/v1/elicitation#url-completion)
 
 ## Project status
 

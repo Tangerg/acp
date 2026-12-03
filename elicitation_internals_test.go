@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -557,6 +558,7 @@ func TestACompletionForAnUnknownElicitationIsIgnored(t *testing.T) {
 func TestAReusedOutstandingURLIDIsRefusedBeforeTheHandler(t *testing.T) {
 	var served int
 	client, err := NewClient(&ClientConfig{
+		Limits:            Limits{OutstandingElicitations: 1},
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
 		Elicitation: &ElicitationHandlers{
@@ -586,6 +588,10 @@ func TestAReusedOutstandingURLIDIsRefusedBeforeTheHandler(t *testing.T) {
 	}
 	if _, err := stream.Read(ctx); err != nil {
 		t.Fatalf("read first answer: %v", err)
+	}
+	writeRaw(t, stream, rawCall(70, methodElicitationCreate, strings.Replace(url, "same", "another", 1)))
+	if code := readRawErrorCode(t, stream); code != ErrorCodeInternalError {
+		t.Fatalf("new ID at client capacity returned %v", code)
 	}
 	if err := stream.Write(ctx, rawCall(8, methodElicitationCreate, url)); err != nil {
 		t.Fatalf("write duplicate elicitation: %v", err)

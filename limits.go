@@ -16,9 +16,9 @@ const defaultLimit = 1024
 // session/update stream is consumed by a handler that may render it, and only the
 // application knows how slow that handler may be. Breaching PendingCalls refuses
 // the new call with [ErrLimitExceeded] and leaves the connection usable.
-// OutstandingElicitations bounds accepted URLs awaiting completion. A new
-// acceptance displaces the oldest at the bound. A create is also refused when
-// this many URL operations are already in progress.
+// OutstandingElicitations bounds URL IDs from create admission through
+// completion. At capacity a new create is refused. Accepted IDs remain unique
+// and can still be completed.
 type Limits struct {
 	QueuedDeliveries        int
 	InflightRequests        int

@@ -9,8 +9,9 @@ migration instructions.
 - Generated ACP payloads reject malformed UTF-8 in object keys before encoding.
   Distinct map entries and form fields retain their names on the wire.
 
-- Declined or unsent URL elicitations preserve earlier accepted IDs at the
-  configured limit. A new acceptance evicts the oldest acceptance.
+- New URL elicitations at capacity now return `ErrLimitExceeded`. Complete an
+  existing interaction and retry. Accepted IDs remain unique on their connection
+  even when no completion has been sent.
 
 - Building the module now requires Go 1.27.4 or later. Development and
   reference recording use Node.js 26.

@@ -150,27 +150,3 @@ func TestAStaleCompletionCannotChangeAReusedID(t *testing.T) {
 		t.Fatal("the stale transaction changed the newer elicitation")
 	}
 }
-
-// A completion can overlap another acceptance before its transport reports
-// that it wrote nothing. Restoring its original age keeps the newer ID live.
-func TestUnsentURLCompletionPreservesAcceptanceOrder(t *testing.T) {
-	registry := newURLElicitations(1)
-	original, err := registry.reserve("original")
-	if err != nil {
-		t.Fatal(err)
-	}
-	original.finish(true)
-	next, err := registry.reserve("next")
-	if err != nil {
-		t.Fatal(err)
-	}
-	completion, ok := registry.beginCompletion("original")
-	if !ok {
-		t.Fatal("a provisional create displaced the original interaction")
-	}
-	next.finish(true)
-	completion.finish(true)
-	if registry.receiveCompletion("original") || !registry.receiveCompletion("next") {
-		t.Fatal("a failed completion displaced the more recently accepted interaction")
-	}
-}
