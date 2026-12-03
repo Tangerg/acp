@@ -193,7 +193,7 @@ func exportedList(plan *Plan) []byte {
 
 // exportedNames returns every exported Go name the plan produces, sorted.
 func (p *Plan) exportedNames() []string {
-	var names []string
+	names := []string{protocolVersionConstant}
 	for _, def := range p.Defs {
 		if !def.exported() {
 			continue

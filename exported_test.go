@@ -22,12 +22,11 @@ import (
 // this prevents.
 var handWritten = map[string]string{
 	// The wire vocabulary the schema does not name.
-	"CurrentProtocolVersion": "version.go — the protocol version this package speaks, which is not a schema definition",
-	"Meta":                   "meta.go — the Go type of the _meta property, which the schema leaves as a free-form object",
-	"NewMeta":                "meta.go — validates and owns values crossing the free-form _meta boundary",
-	"Opt":                    "opt.go — the presence-aware optional the schema's absent/null/present distinction needs",
-	"OptNull":                "opt.go — constructs the null state",
-	"OptValue":               "opt.go — constructs the present state",
+	"Meta":     "meta.go — the Go type of the _meta property, which the schema leaves as a free-form object",
+	"NewMeta":  "meta.go — validates and owns values crossing the free-form _meta boundary",
+	"Opt":      "opt.go — the presence-aware optional the schema's absent/null/present distinction needs",
+	"OptNull":  "opt.go — constructs the null state",
+	"OptValue": "opt.go — constructs the present state",
 	"Negotiated": "negotiated.go — what initialize settled, which the schema has no single type " +
 		"for: two capability objects and two identifications, one of each per peer",
 

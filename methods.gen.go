@@ -5,6 +5,9 @@
 
 package acp
 
+// CurrentProtocolVersion is the ACP major version this package speaks.
+const CurrentProtocolVersion ProtocolVersion = 1
+
 // The wire names of the methods the specification defines.
 const (
 	methodCancelRequest            = "$/cancel_request"

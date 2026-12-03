@@ -23,6 +23,7 @@ const (
 	manifest     = `{"plumbing":["Failure"],"bindings":{"Id":{"go":"jsonrpc.ID","shape":"jsonrpc-id","why":"wire identifiers"}}}`
 	methods      = `{"version":1,"agentMethods":{"ask":"ask"},"clientMethods":{"update":"update"}}`
 	schema       = `{"$defs":{
+    "ProtocolVersion":{"type":"integer","format":"uint16","minimum":0,"maximum":65535},
     "ClientRequest":{"properties":{"params":{"$ref":"#/$defs/Question"}}},
     "AgentResponse":{"properties":{"result":{"$ref":"#/$defs/Answer"}}},
     "AgentNotification":{"properties":{"params":{"$ref":"#/$defs/Update"}}},
@@ -75,7 +76,7 @@ func TestSchemaGenerator(t *testing.T) {
 			exported = append(exported, strings.TrimSpace(line))
 		}
 	}
-	if want := []string{"Answer", "Failure", "Label", "Question", "Update"}; !slices.Equal(exported, want) {
+	if want := []string{"Answer", "CurrentProtocolVersion", "Failure", "Label", "ProtocolVersion", "Question", "Update"}; !slices.Equal(exported, want) {
 		t.Fatalf("generated public surface = %v, want %v", exported, want)
 	}
 
@@ -147,6 +148,8 @@ func TestSchemaGenerator(t *testing.T) {
 		{"binding excludes empty string IDs", schemaPath, `,{"type":"string"}]}`, `,{"type":"string","minLength":1}]}`, "Id"},
 		{"export reaches a hidden map value", manifestPath, `"bindings"`, `"internal":{"Label":"internal"},"bindings"`, "reaches the unexported label"},
 		{"binding names a removed definition", manifestPath, `"Id"`, `"Gone"`, "Gone"},
+		{"unknown protocol major", "schema/meta.json", `"version":1`, `"version":2`, "only 1 is implemented"},
+		{"wire type collides with exported protocol constant", schemaPath, labelDef, labelDef + `,"CurrentProtocolVersion":{"type":"string"}`, "both want the Go name"},
 		{"trailing method metadata", "schema/meta.json", methods, methods + "]", "trailing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

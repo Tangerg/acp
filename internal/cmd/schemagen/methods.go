@@ -23,8 +23,12 @@ var sideConstants = map[string]string{
 	sideNameProtocol: "sideProtocol",
 }
 
-// metaVersion is the meta.json layout this generator reads.
-const metaVersion = 1
+const (
+	// Another protocol major needs a handshake and wire compatibility review.
+	supportedProtocolMajor  = 1
+	protocolVersionType     = "ProtocolVersion"
+	protocolVersionConstant = "CurrentProtocolVersion"
+)
 
 // A MethodTable is meta.json: the protocol's method directory, keyed by an
 // identifier and valued by the wire name.
@@ -73,8 +77,8 @@ const sessionIDDefinition = "SessionId"
 // the schema's own annotations and routing unions. A disagreement between them
 // stops generation.
 func planMethods(doc *Document, table *MethodTable) ([]*Method, error) {
-	if table.Version != metaVersion {
-		return nil, fmt.Errorf("meta.json declares version %d, and only %d is implemented", table.Version, metaVersion)
+	if table.Version != supportedProtocolMajor {
+		return nil, fmt.Errorf("meta.json declares version %d, and only %d is implemented", table.Version, supportedProtocolMajor)
 	}
 
 	byName := make(map[string]*Method)
@@ -255,9 +259,7 @@ func finishMethod(doc *Document, method *Method, routes map[string]payloadRole) 
 	return nil
 }
 
-// emitMethods writes the method table. Every name in it is unexported: a caller
-// names a method by calling the operation for it, and the extension API checks a
-// string against this table rather than looking it up in it.
+// emitMethods writes the protocol version and method directory from meta.json.
 func emitMethods(methods []*Method, table *MethodTable) ([]byte, error) {
 	var out bytes.Buffer
 	out.WriteString(comment("", []string{
@@ -267,6 +269,8 @@ func emitMethods(methods []*Method, table *MethodTable) ([]byte, error) {
 		"x-side annotations and the routing unions in schema/schema.json.",
 	}))
 	out.WriteString("\npackage acp\n\n")
+	fmt.Fprintf(&out, "// %s is the ACP major version this package speaks.\nconst %s %s = %d\n\n",
+		protocolVersionConstant, protocolVersionConstant, protocolVersionType, table.Version)
 
 	out.WriteString("// The wire names of the methods the specification defines.\nconst (\n")
 	for _, method := range methods {

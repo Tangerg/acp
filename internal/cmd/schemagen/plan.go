@@ -319,6 +319,15 @@ func (p *planner) Plan(methods []*Method, schemaTag string) (*Plan, error) {
 	if err := p.allocate(); err != nil {
 		return nil, err
 	}
+	// The exported handshake constant uses this schema type even in a directory
+	// whose method payloads do not refer to it.
+	version, versionErr := p.plan(protocolVersionType)
+	if versionErr != nil {
+		return nil, versionErr
+	}
+	if !version.exported() {
+		return nil, fmt.Errorf("%s requires an exported %s", protocolVersionConstant, protocolVersionType)
+	}
 	for _, name := range p.manifest.roots(methods) {
 		if _, err := p.plan(name); err != nil {
 			return nil, fmt.Errorf("%s%s: %w", definitionPointer, name, err)

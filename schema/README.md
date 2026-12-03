@@ -9,7 +9,7 @@ wire grammar shows up in a diff when it moves.
 | File | What it is |
 | --- | --- |
 | `schema.json` | Published stable v1 JSON Schema |
-| `meta.json` | Method table: 13 agent methods, 11 client methods, and 1 protocol method |
+| `meta.json` | Protocol major and the directory of agent, client and protocol methods |
 | `manifest.json` | Go-specific roots, visibility, bindings and projections described in [Choose generation roots](#choose-generation-roots) |
 | `provenance.json` | Schema release, asset hashes, reference SDK commit and shared tool pins |
 

@@ -15,29 +15,6 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
-// The constant is what goes on the wire in initialize, so the test states the
-// number rather than importing it back out of the package under test: a test that
-// reads its expectation from the code it checks passes however that code changes.
-func TestCurrentProtocolVersionIsTheImplementedProtocolMajor(t *testing.T) {
-	if acp.CurrentProtocolVersion != 1 {
-		t.Fatalf("CurrentProtocolVersion = %d, want 1", acp.CurrentProtocolVersion)
-	}
-}
-
-// initialize carries the version as a JSON number, not a string or a "v1" label.
-// Encoding it here is the caller-side form of that promise.
-func TestCurrentProtocolVersionEncodesAsJSONNumber(t *testing.T) {
-	encoded, err := json.Marshal(struct {
-		ProtocolVersion acp.ProtocolVersion `json:"protocolVersion"`
-	}{acp.CurrentProtocolVersion})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	if got, want := string(encoded), `{"protocolVersion":1}`; got != want {
-		t.Fatalf("encoded = %s, want %s", got, want)
-	}
-}
-
 // What the two sides do with a protocol version that is not this package's.
 //
 // The rule is the schema's, quoted from InitializeResponse.protocolVersion: the

@@ -107,7 +107,7 @@ type names struct {
 }
 
 func newNames() *names {
-	return &names{owner: make(map[string]string)}
+	return &names{owner: map[string]string{protocolVersionConstant: "meta.json version"}}
 }
 
 // claim registers name for owner, and fails if something else already has it.
