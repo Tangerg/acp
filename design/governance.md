@@ -408,3 +408,32 @@ These boundaries serve different contracts.
 Use the integrated verification commands above and `scripts/check-release.sh`
 from a clean checkout with its release tags to repeat the checks. This pass raises the Go
 floor to 1.27.4 and preserves the public method signatures.
+
+### Protocol text review
+
+The source for this review was the stable v1 guide accompanying the pinned
+schema release. The TypeScript checkout supplied independent recordings.
+[ACP schema-v1.35.0 protocol text](https://github.com/agentclientprotocol/agent-client-protocol/tree/065b57951b6b2a91ac5eddd249e145d1f6d54545/docs/protocol/v1)
+
+| Commit | Rule and observed result |
+| --- | --- |
+| `0424d8d` | Accepted URL IDs remain unique on the connection until completion or disconnect. At capacity a new create fails, and the owner can still complete the oldest ID. A TypeScript client and compiled Go agent exercised decline, refusal at capacity, completion, and reuse of the freed slot over stdio. |
+| `1c2c0d4` | The negotiated mode alone decides admission to `elicitation/create`. The example client with no advertised modes returned `-32602` for raw form and URL requests over stdio and continued its prompt. |
+| `42ae658` | Omitted and null form content each mean no values were supplied. A raw client sent both to the Go agent, then supplied an empty object and a valid object. With a required field, only the empty object failed validation. |
+
+The same review confirmed the advertised capability and JSON boolean required
+for boolean configuration options, and UTF-8 on the transport. Five URI fixture
+differences retain the published RFC 3986 syntax. The protocol leaves repeat
+initialization unspecified. Accepting it in wire order is a Go SDK decision.
+[Configuration options](https://agentclientprotocol.com/protocol/v1/session-config-options#boolean-config-options),
+[transports](https://agentclientprotocol.com/protocol/v1/transports),
+[URI format](https://json-schema.org/draft/2020-12/json-schema-validation#section-7.3.5)
+and [initialization](https://agentclientprotocol.com/protocol/v1/initialization).
+
+Reproduce the three repairs with the Go race suite and the focused checks below.
+The commands above regenerate the independent TypeScript recordings.
+
+```sh
+go test -race . -run 'URL|ElicitationAdmission|AcceptedForm' -count=3
+go test . -run 'Boolean|URI|UTF8|TheBytesARealEditorSent|FixturesAgree'
+```

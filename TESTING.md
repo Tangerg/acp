@@ -8,6 +8,13 @@ outcome, keep the clearer proof. A Go value built by a caller and a message capt
 an editor exercise different entry points. Take the expected bytes or decision
 from the contract or recording.
 
+Use the published stable ACP v1 protocol text for behavior and its pinned schema
+for wire types. TypeScript SDK observations and editor recordings establish
+interoperability. If an observation conflicts with the protocol, record the
+relevant clause and exercise the specified behavior through a public entry point.
+[ACP v1 protocol](https://agentclientprotocol.com/protocol/v1/overview)
+and [schema](https://agentclientprotocol.com/protocol/v1/schema).
+
 ## Choose the boundary that owns the outcome
 
 | Guarantee | Evidence |

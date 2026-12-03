@@ -52,19 +52,9 @@ type fixtureCase struct {
 	Divergence *fixtureDivergence `json:"divergence"`
 }
 
-// A fixtureDivergence is a place where the reference implementation and the
-// published schema disagree, and the schema wins.
-//
-// AGENTS.md is unambiguous about this: the wire grammar is not this repository's
-// to design, and where it disagrees with the published schema the schema is right.
-// The reference implementation is the oracle for behaviour the schema leaves
-// unstated — which fallback a recovered property takes, which arm an ambiguous
-// value lands in — and not an authority over what the schema does state.
-//
-// So a divergence is not an escape hatch for a failing test. It records the
-// schema clause that decides the case, and every one of them is worth reporting
-// upstream. Recording it here rather than deleting the case is what keeps the
-// disagreement visible.
+// A fixtureDivergence records the protocol clause that justifies a result
+// different from the TypeScript SDK recording. Keeping both outcomes lets
+// replay detect a regression here or a resolved difference upstream.
 type fixtureDivergence struct {
 	Accepted   *bool           `json:"accepted"`
 	Normalized json.RawMessage `json:"normalized"`
@@ -228,7 +218,7 @@ func runFixtureCase(t *testing.T, fixture fixtureFile, testCase *fixtureCase) {
 	})
 }
 
-// A divergence has to be a real one, and it has to say which clause of the schema
+// A divergence has to be a real one, and it has to say which clause of the protocol
 // decides it. Otherwise the mechanism would be a way to make any failing case pass
 // by asserting that this package is right.
 func checkDivergence(testCase *fixtureCase) error {
@@ -238,7 +228,7 @@ func checkDivergence(testCase *fixtureCase) error {
 		return fmt.Errorf("case %q records a divergence without saying what this package does instead",
 			testCase.Name)
 	case divergence.Because == "":
-		return fmt.Errorf("case %q records a divergence without naming the schema clause that decides it",
+		return fmt.Errorf("case %q records a divergence without naming the protocol clause that decides it",
 			testCase.Name)
 	case *divergence.Accepted != *testCase.Accepted:
 		return nil

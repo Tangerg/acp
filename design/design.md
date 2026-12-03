@@ -6,11 +6,12 @@ implementation of both halves of the [Agent Client
 Protocol](https://agentclientprotocol.com). Use the package reference for API
 details and this document for the reasoning behind them.
 
-The wire grammar is not this repository's to design. It is defined by the
-published schema. If this implementation disagrees with that schema, the
-implementation is wrong. This document addresses the Go representation: message
-types, connection ownership, handle lifetimes, and the protocol obligations the
-library enforces for applications.
+The published stable ACP v1 protocol defines connection behavior and the
+pinned schema defines wire types. This document describes how the Go SDK
+implements them, including message types, connection ownership, handle lifetimes
+and obligations enforced on behalf of applications.
+[ACP v1 protocol](https://agentclientprotocol.com/protocol/v1/overview)
+and [schema](https://agentclientprotocol.com/protocol/v1/schema).
 
 ## Prior art and deliberate differences
 
@@ -457,8 +458,10 @@ are worth stating:
 - **Initialize is judged in wire order.** It is negotiated when it is read rather
   than when a goroutine gets to it, so a request that follows it on the wire is
   served under the agreement it settled, and one that precedes it is refused.
-  A later initialize renegotiates, as the reference implementation allows; the
-  schema does not forbid it, and refusing it would be a local dialect.
+  The specification requires initialization before session creation and defines
+  how to select the version. It leaves a second initialize unspecified. This
+  SDK accepts it and publishes the new agreement in wire order.
+  [ACP v1 initialization](https://agentclientprotocol.com/protocol/v1/initialization)
 
 Each peer owns its handshake values from construction. A client's request is
 ready to send on every connection. An agent copies its response by value and
@@ -511,9 +514,9 @@ more than an identifier. For example, `session/new` also returns modes,
 configuration options, and `_meta`. A new session gets its identity from the
 agent's response. A load or resume gets it from the request at send time.
 
-A close or delete answered resource-not-found leaves the same end state as a
-successful one, so it is reported as success, as the reference implementation
-does.
+The client reports a successful close or delete when the agent returns
+resource-not-found. The protocol specifies this outcome for both operations.
+[ACP v1 unknown sessions](https://agentclientprotocol.com/protocol/v1/error#unknown-sessions)
 
 A request's session is decoded once, by the generated codec, when the request is
 read. The turn rule, cancellation and the handler's handle all use that one
@@ -1051,10 +1054,10 @@ caller send `session/fork` with types of their own — none of the 17 begins wit
 by capabilities that are named properties of `ClientCapabilities`, and this
 package's generated capability types drop properties they do not know, so a caller
 could send the method and never advertise it. Making capabilities retain unknown
-properties would not fix it either: the reference implementation strips them too,
-so the fixture corpus would start failing the moment this package kept what the
-oracle discards. A half-feature whose completion requires diverging from the
-oracle is not a feature.
+properties would still leave those draft capability names outside the stable
+grammar. The stable protocol reserves root property names for future versions
+and provides `_meta` for custom capabilities.
+[ACP v1 extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
 
 What is reachable is what a real editor actually uses. The recorded Zed handshake
 advertises its own experiments through `_meta` — `terminal_output`,
