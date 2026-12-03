@@ -14,13 +14,14 @@ func TestAnAgentRejectsAnUnsolicitedPermissionSelectionFromTheWire(t *testing.T)
 	t.Cleanup(func() { _ = conn.Close() })
 	handshakeRaw(t.Context(), t, stream)
 	session := conn.session("session")
-	for _, selected := range []PermissionOptionID{"unoffered", "allow"} {
+	for _, selected := range []PermissionOptionID{"edited", "allow"} {
+		params := &RequestPermissionParams{
+			ToolCall: ToolCallUpdate{ToolCallID: "operation"},
+			Options:  []PermissionOption{{OptionID: "allow", Name: "Allow", Kind: PermissionOptionKindAllowOnce}},
+		}
 		result := make(chan error, 1)
 		go func() {
-			_, err := session.RequestPermission(t.Context(), &RequestPermissionParams{
-				ToolCall: ToolCallUpdate{ToolCallID: "operation"},
-				Options:  []PermissionOption{{OptionID: "allow", Name: "Allow", Kind: PermissionOptionKindAllowOnce}},
-			})
+			_, err := session.RequestPermission(t.Context(), params)
 			result <- err
 		}()
 		message, err := stream.Read(t.Context())
@@ -31,6 +32,7 @@ func TestAnAgentRejectsAnUnsolicitedPermissionSelectionFromTheWire(t *testing.T)
 		if !ok || call.Method != methodSessionRequestPermission {
 			t.Fatalf("read %T, want a permission request", message)
 		}
+		params.Options[0].OptionID = "edited"
 		answer, err := json.Marshal(&RequestPermissionResponse{Outcome: &SelectedPermissionOutcome{OptionID: selected}})
 		if err != nil {
 			t.Fatal(err)

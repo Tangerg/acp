@@ -164,5 +164,5 @@ points where caller input, ordered delivery or the pinned schema changes hands.
 | --- | --- |
 | Session reopening | Fixed. In the public two-peer test the agent reopened `original` while both client methods returned `next`. Both now take the handle identity from the request at send time. |
 | Ordered admission | Fixed. Delaying a close handler left the preceding turn running and cancelled the next one. Delaying authentication used a later offer to explain a refusal. Deterministic tests drive registration and worker execution independently. |
-| Permission offers | Trace which option IDs remain eligible from admission through the eventual UI answer. |
+| Permission offers | Both peers validate uniqueness while taking one snapshot of eligible IDs. The sender no longer reflectively copies an entire tool call. Raw-peer and UI tests cover duplicates, unoffered selections and edits to the original offer after delivery. |
 | Handshake and generation | Check configuration snapshots and the planner's representation of required properties against their owners. |

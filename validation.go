@@ -323,10 +323,7 @@ func (x *SessionNotification) checkOutbound(agreed *Negotiated) error {
 func (x *RequestPermissionRequest) checkOutbound(*Negotiated) error {
 	content, _ := x.ToolCall.Content.Get()
 	locations, _ := x.ToolCall.Locations.Get()
-	if err := checkToolCallPaths(content, locations); err != nil {
-		return err
-	}
-	return distinctOptions(x.Options)
+	return checkToolCallPaths(content, locations)
 }
 
 func (x *ReadTextFileRequest) checkOutbound(*Negotiated) error {

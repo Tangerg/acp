@@ -385,10 +385,10 @@ func servePermission(
 	return func(c *ClientConn, ctx context.Context, _ *inboundRequest, request *RequestPermissionRequest) (
 		*RequestPermissionResponse, error,
 	) {
-		if err := distinctOptions(request.Options); err != nil {
+		offered, err := newPermissionOptions(request.Options)
+		if err != nil {
 			return nil, newError(ErrorCodeInvalidParams, "%s", err)
 		}
-		offered := offeredOptions(request.Options)
 		response, err := handler(ctx, c, request)
 		if err != nil || response == nil {
 			return response, err

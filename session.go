@@ -151,15 +151,17 @@ func (s *AgentSession) RequestPermission(
 	ctx context.Context,
 	params *RequestPermissionParams,
 ) (*RequestPermissionResponse, error) {
-	// The request is this call's own copy, so the options its answer is held to
-	// are the ones that were sent.
-	request := deepCopy(params.bind(s.id))
+	request := params.bind(s.id)
+	offered, err := newPermissionOptions(request.Options)
+	if err != nil {
+		return nil, err
+	}
 	response, err := callFor[RequestPermissionResponse](ctx, &s.conn.connection, methodSessionRequestPermission,
 		request)
 	if err != nil {
 		return nil, err
 	}
-	if invalid := offeredOptions(request.Options).check(response.Outcome); invalid != nil {
+	if invalid := offered.check(response.Outcome); invalid != nil {
 		return nil, invalid
 	}
 	return response, nil

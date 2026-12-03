@@ -3,29 +3,19 @@ package acp
 import "fmt"
 
 // permissionOptions is the set of option identifiers one request offered. It is
-// taken before a handler runs: a handler may edit the request it was given, but
-// cannot rewrite what the peer offered after a choice was made.
+// taken before sending or showing the request, so a later edit cannot change
+// the set of eligible answers.
 type permissionOptions map[PermissionOptionID]struct{}
 
-func offeredOptions(options []PermissionOption) permissionOptions {
+func newPermissionOptions(options []PermissionOption) (permissionOptions, error) {
 	offered := make(permissionOptions, len(options))
 	for _, option := range options {
+		if _, duplicate := offered[option.OptionID]; duplicate {
+			return nil, fmt.Errorf("acp: permission option %q is offered more than once", option.OptionID)
+		}
 		offered[option.OptionID] = struct{}{}
 	}
-	return offered
-}
-
-// distinctOptions refuses an offer naming one identifier twice, which no answer
-// could select unambiguously.
-func distinctOptions(options []PermissionOption) error {
-	seen := make(map[PermissionOptionID]bool, len(options))
-	for _, option := range options {
-		if seen[option.OptionID] {
-			return fmt.Errorf("acp: permission option %q is offered more than once", option.OptionID)
-		}
-		seen[option.OptionID] = true
-	}
-	return nil
+	return offered, nil
 }
 
 // check refuses an outcome selecting an option that was not offered.
