@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"go/format"
+	"slices"
 	"strconv"
 )
 
@@ -232,9 +233,10 @@ func finishMethod(doc *Document, method *Method, routes map[string]payloadRole) 
 			notification = true
 		}
 		schema := doc.Defs[payload]
-		for _, property := range schema.Required {
-			if schema.Properties[property].SoleRef() == sessionIDDefinition {
+		for name, property := range schema.Properties {
+			if slices.Contains(schema.Required, name) && property.SoleRef() == sessionIDDefinition {
 				method.RequiresSessionID = true
+				break
 			}
 		}
 	}

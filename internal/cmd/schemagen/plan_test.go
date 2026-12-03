@@ -406,6 +406,10 @@ func TestACatchAllArmsAlternativesAreReadOrRefused(t *testing.T) {
 			schema: `{"anyOf":[{"allOf":[{"$ref":"#/$defs/ElicitationAcceptAction"}]}]}`,
 			wants:  "requires no property",
 		},
+		"an alternative with another requirement": {
+			schema: `{"anyOf":[{"allOf":[{"$ref":"#/$defs/ElicitationSessionScope"}],"required":["extra"]}]}`,
+			wants:  "not a single $ref",
+		},
 		"an alternative requiring a property the arm declares": {
 			schema: `{"anyOf":[{"allOf":[{"$ref":"#/$defs/CompleteElicitationNotification"}]}]}`,
 			wants:  "which the arm declares itself",
@@ -520,6 +524,47 @@ func TestGenerationTakesItsPayloadRootsFromTheMethodDirectory(t *testing.T) {
 	}
 	if want := []string{"Answer", "Failure", "Question", "Update"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("generated names = %v, want %v", names, want)
+	}
+}
+
+func TestKnownUnionArmsAccountForTheirFieldsAndReferences(t *testing.T) {
+	for _, test := range []struct {
+		name, reason string
+		edit         func(*Schema)
+	}{
+		{"field beside a payload", "properties of its own", func(arm *Schema) {
+			arm.Properties["style"] = &Schema{Type: TypeSet{jsonString}}
+			arm.PropertyOrder = append(arm.PropertyOrder, "style")
+			arm.Required = append(arm.Required, "style")
+		}},
+		{"two payloads", "single referenced payload", func(arm *Schema) {
+			arm.AllOf = append(arm.AllOf, &Schema{Ref: definitionPointer + "ImageContent"})
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			doc := loadSchema(t)
+			test.edit(doc.Defs["ContentBlock"].Arms()[0])
+			_, err := newPlannerFor(t, doc).plan("ContentBlock")
+			if err == nil || !strings.Contains(err.Error(), test.reason) {
+				t.Fatalf("a content arm with %s: %v", test.name, err)
+			}
+		})
+	}
+}
+
+func TestGeneratorReportsUnrepresentedRequiredProperties(t *testing.T) {
+	for _, definition := range []string{"Answer", "Question"} {
+		t.Run(definition, func(t *testing.T) {
+			files := methodDirectoryFiles()
+			file := files[schemaPath]
+			prefix := `"` + definition + `":{`
+			file.Data = []byte(strings.Replace(string(file.Data), prefix+`"type":"string"`,
+				prefix+`"type":"object","properties":{"current":{"type":"string"}},"required":["renamed"]`, 1))
+			_, err := generate(files)
+			if err == nil || !strings.Contains(err.Error(), definition) || !strings.Contains(err.Error(), `required property "renamed"`) {
+				t.Fatalf("%s with an unrepresented requirement: %v", definition, err)
+			}
+		})
 	}
 }
 

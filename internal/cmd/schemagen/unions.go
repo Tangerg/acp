@@ -206,19 +206,11 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 			body.Open = true
 		}
 
-		payload := arm.armPayload()
 		var err error
-		switch {
-		case planned.CatchAll:
+		if planned.CatchAll {
 			err = p.planCatchAllArm(allocated, arm, def, body.Discriminant, siblingTags, common)
-		case payload != "" && allocated.goType == p.goNames[payload]:
-			var target *Def
-			target, err = p.plan(payload)
-			if err == nil {
-				err = checkArmPayload(target, body.Discriminant, common)
-			}
-		default:
-			err = p.planWrapperArm(allocated, arm, def, body.Discriminant, payload, common)
+		} else {
+			err = p.planKnownArm(allocated, arm, def, body.Discriminant, common)
 		}
 		if err != nil {
 			return fmt.Errorf("arm %d: %w", i, err)
@@ -227,35 +219,25 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 	return nil
 }
 
-// planWrapperArm plans an arm that needs a type of its own: one whose payload
-// another arm also uses, so only the discriminant tells them apart, or one with
-// no payload at all.
-func (p *planner) planWrapperArm(
+// A known arm can reuse its payload type only after all its fields are accounted for.
+func (p *planner) planKnownArm(
 	allocated allocatedArm,
 	arm *Schema,
 	union *Def,
-	discriminant, payload string,
+	discriminant string,
 	common []string,
 ) error {
-	body := new(structBody)
-	def := &Def{GoName: allocated.goType, Ident: allocated.ident, Body: body}
-	doc := armDoc(allocated.goType, "one arm of "+union.GoName, arm.Description)
-
-	for _, jsonName := range arm.PropertyOrder {
-		if jsonName == discriminant {
-			continue // the union writes and reads its own discriminant
-		}
-		if slices.Contains(common, jsonName) {
-			return fmt.Errorf("arm %s redeclares common property %q", allocated.goType, jsonName)
-		}
-		field, err := p.planField(jsonName, arm.Properties[jsonName], slices.Contains(arm.Required, jsonName))
-		if err != nil {
-			return fmt.Errorf("property %q: %w", jsonName, err)
-		}
-		body.Fields = append(body.Fields, field)
+	fields, err := p.planFields(arm, discriminant, common)
+	if err != nil {
+		return err
 	}
-
-	if payload != "" {
+	body := &structBody{Fields: fields}
+	doc := armDoc(allocated.goType, "one arm of "+union.GoName, arm.Description)
+	if len(arm.AllOf) > 0 {
+		payload := arm.armPayload()
+		if payload == "" {
+			return errors.New("a union arm with allOf must carry a single referenced payload")
+		}
 		target, err := p.plan(payload)
 		if err != nil {
 			return fmt.Errorf("%s%s: %w", definitionPointer, payload, err)
@@ -267,6 +249,9 @@ func (p *planner) planWrapperArm(
 			return fmt.Errorf(
 				"an arm with both a %s payload and properties of its own is not implemented", target.GoName)
 		}
+		if allocated.goType == target.GoName {
+			return nil
+		}
 		body.Embeds = target.GoName
 		doc = append(doc, "")
 		doc = append(doc, wrap("It carries "+article(target.GoName, false)+" "+target.GoName+
@@ -274,8 +259,7 @@ func (p *planner) planWrapperArm(
 			" carries one: the discriminant is the only thing that tells them apart.")...)
 	}
 
-	def.Doc = doc
-	p.add(def)
+	p.add(&Def{GoName: allocated.goType, Ident: allocated.ident, Body: body, Doc: doc})
 	return nil
 }
 
@@ -325,21 +309,17 @@ func (p *planner) planCatchAllArm(
 			"gives the arm additionalProperties: those keys are the sender's payload.", union.GoName, retainedField))...)
 
 	catchAll := &CatchAll{TagProperty: discriminant, ReservedTags: reserved}
-	body := &structBody{CatchAll: catchAll}
+	fields, err := p.planFields(arm, "", common)
+	if err != nil {
+		return err
+	}
+	body := &structBody{Fields: fields, CatchAll: catchAll}
 	def := &Def{GoName: allocated.goType, Ident: allocated.ident, Doc: doc, Body: body}
-	for _, jsonName := range arm.PropertyOrder {
-		if slices.Contains(common, jsonName) {
-			return fmt.Errorf("catch-all %s redeclares common property %q", allocated.goType, jsonName)
-		}
-		field, fieldErr := p.planField(jsonName, arm.Properties[jsonName], slices.Contains(arm.Required, jsonName))
-		if fieldErr != nil {
-			return fmt.Errorf("property %q: %w", jsonName, fieldErr)
-		}
+	for _, field := range fields {
 		if field.GoName == retainedField {
-			return fmt.Errorf("property %q collides with the field that retains the sender's properties", jsonName)
+			return fmt.Errorf("property %q collides with the field that retains the sender's properties", field.JSONName)
 		}
-		body.Fields = append(body.Fields, field)
-		catchAll.ExcludedExtraKeys = append(catchAll.ExcludedExtraKeys, jsonName)
+		catchAll.ExcludedExtraKeys = append(catchAll.ExcludedExtraKeys, field.JSONName)
 	}
 	catchAll.ExcludedExtraKeys = append(catchAll.ExcludedExtraKeys, common...)
 	if !slices.Contains(catchAll.ExcludedExtraKeys, discriminant) {
@@ -382,7 +362,7 @@ func (p *planner) catchAllRequiredGroups(arm *Schema, body *structBody) ([]catch
 	groups := make([]catchAllAlternative, 0, len(alternatives))
 	for i, alternative := range alternatives {
 		payload := alternative.armPayload()
-		if payload == "" {
+		if payload == "" || len(alternative.Properties) > 0 || len(alternative.Required) > 0 {
 			return nil, fmt.Errorf(
 				"alternative %d of a catch-all arm is not a single $ref, which is the only shape implemented", i)
 		}

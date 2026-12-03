@@ -101,22 +101,13 @@ func allArmsHaveBase(arms []*Schema, base string) bool {
 	return true
 }
 
-// armPayload is the definition an arm carries, when it carries exactly one and
-// declares nothing but constants beside it.
+// armPayload is the single definition named by the arm's allOf. The planner
+// accounts for properties beside that reference when it chooses the arm's type.
 func (s *Schema) armPayload() string {
 	if len(s.AllOf) != 1 {
 		return ""
 	}
-	name := s.AllOf[0].RefName()
-	if name == "" {
-		return ""
-	}
-	for _, property := range s.Properties {
-		if len(property.Const) == 0 {
-			return "" // a property of the arm's own, beyond the discriminant
-		}
-	}
-	return name
+	return s.AllOf[0].RefName()
 }
 
 // armTag is the string constant an arm pins its union's discriminant to, or the

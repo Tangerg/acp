@@ -72,19 +72,38 @@ func (p *planner) planStruct(def *Def, schema *Schema, unionOwned string) (*stru
 		return nil, errors.New(
 			"additionalProperties other than true on a struct is not enforced, so it is not implemented")
 	}
-	body := new(structBody)
+	fields, err := p.planFields(schema, unionOwned, nil)
+	if err != nil {
+		return nil, err
+	}
+	body := &structBody{Fields: fields}
+	def.Body = body
+	return body, nil
+}
+
+// An object and its union arms use the same field rules. The union may own the
+// discriminant and the containing object may already declare common properties.
+func (p *planner) planFields(schema *Schema, unionOwned string, common []string) ([]*Field, error) {
+	for _, name := range schema.Required {
+		if _, declared := schema.Properties[name]; !declared {
+			return nil, fmt.Errorf("required property %q has no declared field", name)
+		}
+	}
+	var fields []*Field
 	for _, jsonName := range schema.PropertyOrder {
-		if jsonName == unionOwned {
+		if unionOwned != "" && jsonName == unionOwned {
 			continue
+		}
+		if slices.Contains(common, jsonName) {
+			return nil, fmt.Errorf("arm redeclares common property %q", jsonName)
 		}
 		field, err := p.planField(jsonName, schema.Properties[jsonName], slices.Contains(schema.Required, jsonName))
 		if err != nil {
 			return nil, fmt.Errorf("property %q: %w", jsonName, err)
 		}
-		body.Fields = append(body.Fields, field)
+		fields = append(fields, field)
 	}
-	def.Body = body
-	return body, nil
+	return fields, nil
 }
 
 // refuseUnconsumed refuses the keywords no planning step consumes in this

@@ -142,8 +142,10 @@ their responses. Connection-level cancellation is declared in the protocol
 directory. The extension placeholders admit user-defined method names.
 The Go manifest adds protocol plumbing, visibility choices and handle
 projections. Generation follows their transitive references, and CI checks the
-resulting exported surface. An ambiguous union, an unsupported numeric bound
-or an inline object type stops generation with the definition named.
+resulting exported surface. Object types and union arms share a field planner.
+It verifies that every required field has a declaration. A union arm can reuse
+its payload type only when that type and the discriminant cover the full arm.
+Unsupported shapes stop generation with the definition named.
 
 JSON-RPC envelopes are deliberately not generated. Package `jsonrpc` owns
 JSON-RPC's grammar, and a second set of types for it would be two sources of
