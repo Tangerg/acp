@@ -311,13 +311,64 @@ The isolated baseline is `8b04674`. The package and ownership map above still
 covers the library, examples, generator and release tools. The baseline race
 suite and generation check passed on Go 1.27.3.
 
-| Area | Change and evidence |
-| --- | --- |
-| Configuration option decoding | The official v1.35.0 schema excludes the boolean tag from the string fallback. A raw client previously received a successful response for a tagged string. The generated arm now enforces the exclusion during decoding and the peer receives invalid params. Four new reference cases cover a boolean, a malformed boolean, a selection and a future tag. SDK 2.12.0 supplied 169 fixture outcomes and five subprocess recordings. |
-| Handle parameters | Fourteen argument types now bind directly to the canonical wire payload. Their 28 independent JSON methods were removed. The metadata example serializes a complete prompt request. Generation, terminal operations, TypeScript transcripts and recorded editor messages passed. |
-| Inbound dispatch | Admission binds the decoded request to its worker. The response registry and worker use the same request envelope. The queue accepts ordered actions. The second route lookup, untyped parameter slot and automatic-answer representation were removed. Both peer callbacks, late permission answers, repeated initialization and shutdown passed the race suite. The live TypeScript transcripts reproduced exactly. |
-| Elicitation scopes | A referenced payload needs a wrapper only when it appears more than once within one union. Both modes now reuse the same two schema scopes. Their constructors leave scope ownership with the sending operation and snapshot the form schema. Agent, callback, example and interop consumers use the new contract. |
-| Reference client | Live recording and offline replay run the same five Go scenarios. The committed messages and observations supply independent expectations. Replay checks the full result, preserves agent-owned response IDs and checks each advertised scenario has its recording. |
-| Capability negotiation | The same selected boolean or optional object now supplies the gate and its advertisement. Terminal group completeness comes from bound methods and the protocol gate table. Elicitation validates a stated subset against the same modes derived from the callbacks. |
-| Unregistered replies | Decode refusals and duplicate request IDs now use the ordered delivery queue. Parse errors and invalid requests retain their wire codes, correlated bad responses fail their own call, and the read loop stops at the queue limit. A real byte stream pipelines the errors and then completes a handshake. |
-| Handshake version | The method metadata now generates the typed public protocol version, as it does in the reference SDK. The generator refuses an unsupported major or a conflicting schema name before publishing output. Client and agent negotiation tests and the independent initialize recordings cover the wire value. |
+| Commit | Area | Change and evidence |
+| --- | --- | --- |
+| `faf3e65` | Configuration option decoding | The official v1.35.0 schema excludes the boolean tag from the string fallback. A raw client previously received a successful response for a tagged string. The generated arm now enforces the exclusion during decoding and the peer receives invalid params. Four new reference cases cover a boolean, a malformed boolean, a selection and a future tag. SDK 2.12.0 supplied 169 fixture outcomes and five subprocess recordings. |
+| `b298fca` | Handle parameters | Fourteen argument types now bind directly to the canonical wire payload. Their 28 independent JSON methods were removed. The metadata example serializes a complete prompt request. Generation, terminal operations, TypeScript transcripts and recorded editor messages passed. |
+| `16aa207` | Inbound dispatch | Admission binds the decoded request to its worker. The response registry and worker use the same request envelope. The queue accepts ordered actions. The second route lookup, untyped parameter slot and automatic-answer representation were removed. Both peer callbacks, late permission answers, repeated initialization and shutdown passed the race suite. The live TypeScript transcripts reproduced exactly. |
+| `4ece029` | Elicitation scopes | Distinct tags for the same payload within one union still need wrappers. Reuse in separate unions can use the payload type directly. Both modes now reuse the same two schema scopes. Their constructors leave scope ownership with the sending operation and snapshot the form schema. Agent, callback, example and interop consumers use the new contract. |
+| `6b60345` | Reference client | Live recording and offline replay run the same five Go scenarios. The committed messages and observations supply independent expectations. Replay checks the full result, preserves agent-owned response IDs and checks each advertised scenario has its recording. |
+| `60c23fc` | Capability negotiation | The same selected boolean or optional object now supplies the gate and its advertisement. Terminal group completeness comes from bound methods and the protocol gate table. Elicitation validates a stated subset against the same modes derived from the callbacks. |
+| `d501063` | Unregistered replies | Decode refusals and duplicate request IDs now use the ordered delivery queue. Parse errors and invalid requests retain their wire codes, correlated bad responses fail their own call, and the read loop stops at the queue limit. A real byte stream pipelines the errors and then completes a handshake. |
+| `8a02fbf` | Handshake version | The method metadata now generates the typed public protocol version, as it does in the reference SDK. The generator refuses an unsupported major or a conflicting schema name before publishing output. Client and agent negotiation tests and the independent initialize recordings cover the wire value. |
+
+### Integrated verification
+
+- A clean archive of reference SDK 2.12.0 reproduced all 169 fixture expectations
+  and five subprocess transcripts byte for byte. A reference TypeScript client
+  also drove a Go agent over stdio. It observed a form correlated to the
+  opening request, a URL tied to the session and tool call, completion, and
+  the prompt result. Three Zed recordings replayed 178 payloads. Five existing
+  URI cases follow the published schema's RFC 3986 format where the TypeScript
+  validator applies WHATWG URL rules.
+- The compiled example client started its Go agent, approved an append and
+  preserved the existing note. In a private copy of the reference transcript,
+  changing a permission reply's ID failed replay. An independent build of the
+  generator reproduced the three tracked outputs from the pinned inputs.
+- On macOS arm64 the complete race suite passed with Go 1.27.3 and 1.27.4.
+  All four fuzz targets passed 30 seconds each and every benchmark ran.
+  Six CI targets passed vet and build. Linux and Windows test binaries compiled.
+  Lint and reachability passed for all three desktop platforms. Native Linux
+  and Windows race execution remains a hosted CI check.
+- Formatting, Go module tidiness and documentation checks passed. The
+  dependency scan found zero affected symbols on the language floor, which
+  includes the standard library advisory `GO-2026-6859`. Go 1.27.4 had zero
+  findings.
+- The Flame CLI and the ACP plugin backend built against this SDK in a private
+  copy of Flame commit `fb76f8ed9`. Both module files still select v0.4.0.
+  The release comparison against v0.4.0 reported the 28 removed parameter
+  codecs, four retired scope wrappers, the removed Mode field and two new
+  constructors. It suggested v0.5.0.
+
+The capability-to-method table remains hand-written because the schema states
+those relationships in prose. Its coverage test classifies every standard
+method. JSON-RPC envelopes and ACP payloads retain separate codecs for distinct
+grammars. The Go scenario driver owns the client's actions. The captured
+TypeScript messages and the Zed recordings remain independent evidence.
+
+The following commands reproduce the generation, runtime and reference checks
+from the repository root with Go and the pinned Node major on PATH.
+
+```sh
+go generate ./...
+go run ./internal/cmd/schemagen -check
+go test -race -count=1 ./...
+scripts/update-fixtures.sh
+scripts/interop.sh
+git diff --exit-code -- schema.gen.go methods.gen.go schema/exported.txt testdata
+```
+
+Set `ACP_TYPESCRIPT_SDK` to a local reference checkout containing the pinned
+commit to run both scripts from that checkout. The portability, fuzzing,
+documentation and static checks use the commands in the
+[CI workflow](../.github/workflows/ci.yml).
