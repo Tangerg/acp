@@ -55,12 +55,6 @@ if [[ -z "$version" ]]; then
 	exit 2
 fi
 
-command -v jq >/dev/null || {
-	echo "release: jq is required to read schema/provenance.json" >&2
-	exit 2
-}
-GORELEASE="golang.org/x/exp/cmd/gorelease@$(jq -er '.tools.goreleaseVersion' schema/provenance.json)"
-
 # Accept the number and own the "v" ourselves, so a tag cannot be created as
 # "vv0.2.0" by someone who typed the prefix out of habit.
 version="${version#v}"
@@ -107,27 +101,13 @@ if ! grep -qF "| Module version | \`$tag\` |" README.md; then
 	exit 2
 fi
 
-previous=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
-base="${previous:-none}"
-
 echo "release plan"
-echo "  module:   $(go list -m)"
+echo "  module:   $(GOWORK=off go list -m)"
 echo "  tag:      $tag"
-echo "  baseline: $base"
 echo "  commit:   $(git rev-parse --short HEAD)"
 echo
 
-# gorelease owns both halves of the promise: exported Go API compatibility and the
-# module facts that make a release usable. Major zero is the explicitly unstable
-# development period, so report every API change without applying stable-series
-# compatibility policy to the version number.
-echo "checking the public API against $base"
-if [[ "$tag" == v0.* ]]; then
-	go run "$GORELEASE" -base=none -version="$tag" >/dev/null
-	go run "$GORELEASE" -base="$base"
-else
-	go run "$GORELEASE" -base="$base" -version="$tag"
-fi
+scripts/check-release.sh proposed "$tag"
 echo
 
 if ! $execute; then

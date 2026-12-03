@@ -104,8 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # A release-tag check compares with the preceding immutable tag. A
-          # shallow checkout cannot know which tag that is.
+          # The comparison selects its baseline from the release tags.
           fetch-depth: 0
 
       - uses: actions/setup-go@v7
@@ -114,89 +113,17 @@ jobs:
           check-latest: true
           cache-dependency-path: go.sum
 
-      # gorelease owns both halves of this promise: exported Go API compatibility
-      # and the module/dependency facts that make a release usable. Pinning the
-      # x/exp revision keeps that interpretation from changing under an unrelated
-      # pull request.
-      #
-      # GOTOOLCHAIN=auto because the pin decides which Go compiles it: setup-go
-      # pins GOTOOLCHAIN=local, so without this a tool that outgrows the version
-      # above dies at install with a message about toolchains, and the coupling
-      # is invisible until someone moves the pin. A tool brings its own compiler;
-      # the version above is for this module's own commands.
-      - name: Install gorelease
-        run: GOTOOLCHAIN=auto go install "golang.org/x/exp/cmd/gorelease@$(jq -er '.tools.goreleaseVersion' schema/provenance.json)"
-
-      - name: Compare the proposed module with its released baseline
+      - name: Check the public module
+        env:
+          PROPOSED_VERSION: ${{ inputs.version }}
         shell: bash
         run: |
-          set -euo pipefail
-          version="${{ inputs.version }}"
-          current_tag=""
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            version="$GITHUB_REF_NAME"
-            current_tag="$GITHUB_REF_NAME"
-          fi
-
-          previous=""
-          while IFS= read -r candidate; do
-            if [[ "$candidate" == "$current_tag" ]]; then
-              continue
-            fi
-            previous="$candidate"
-            break
-          done < <(git tag --list 'v*' --sort=-v:refname)
-          base="${previous:-none}"
-
-          # No version proposed: this is an ordinary change, so there is nothing
-          # to validate a tag against, only drift to report against the newest
-          # release.
-          #
-          # GOPROXY=direct because the baseline was just chosen from git tags, and
-          # gorelease will only suggest a version when that baseline is also the
-          # newest one it can see. The module proxy's version list trails a fresh
-          # tag by up to half an hour, so through the proxy this asks git which
-          # release is newest and a cache whether it agrees.
-          if [[ -z "$version" ]]; then
-            if [[ "$base" == none ]]; then
-              echo "no released baseline to compare against yet"
-              exit 0
-            fi
-            GOPROXY=direct gorelease -base="$base"
-            exit 0
-          fi
-
-          # A tag push, which means publication already happened — and that
-          # decides what is still answerable. Both of gorelease's comparison
-          # modes refuse a version that exists: -version because the version is
-          # taken, and suggest mode because it needs the baseline to be the
-          # newest release, which the tag just pushed now is. So compatibility
-          # against the baseline is a question for before the tag, and
-          # scripts/release.sh is where it is asked, while the answer can still
-          # stop something.
-          #
-          # What survives publication is whether the module can be released under
-          # this version at all. That catches the one release mistake an
-          # immutable tag cannot walk back and a compatibility report would never
-          # mention: a major bump whose module path was not bumped with it.
-          if [[ -n "$current_tag" ]]; then
-            gorelease -base=none -version="$version"
-            exit 0
-          fi
-
-          # A version named through workflow_dispatch: the rehearsal, on a
-          # version that does not exist yet, which is the only way CI can ask the
-          # compatibility question at all.
-          #
-          # Major zero is the explicitly unstable development period: report every
-          # API change, but do not pretend patch-number compatibility is promised.
-          # From v1 onward the proposed tag must satisfy Go's compatibility rules
-          # against the preceding immutable release.
-          if [[ "$version" == v0.* ]]; then
-            gorelease -base=none -version="$version" >/dev/null
-            GOPROXY=direct gorelease -base="$base"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            scripts/check-release.sh published "$GITHUB_REF_NAME"
+          elif [[ -n "$PROPOSED_VERSION" ]]; then
+            scripts/check-release.sh proposed "$PROPOSED_VERSION"
           else
-            gorelease -base="$base" -version="$version"
+            scripts/check-release.sh
           fi
 
   floor:
