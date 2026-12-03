@@ -313,3 +313,4 @@ suite and generation check passed on Go 1.27.3.
 | Area | Change and evidence |
 | --- | --- |
 | Configuration option decoding | The official v1.35.0 schema excludes the boolean tag from the string fallback. A raw client previously received a successful response for a tagged string. The generated arm now enforces the exclusion during decoding and the peer receives invalid params. Four new reference cases cover a boolean, a malformed boolean, a selection and a future tag. SDK 2.12.0 supplied 169 fixture outcomes and five subprocess recordings. |
+| Handle parameters | Fourteen argument types now bind directly to the canonical wire payload. Their 28 independent JSON methods were removed. The metadata example serializes a complete prompt request. Generation, terminal operations, TypeScript transcripts and recorded editor messages passed. |

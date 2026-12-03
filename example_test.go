@@ -549,11 +549,12 @@ func ExampleMeta() {
 	}
 	fmt.Println("present:", present, "trace:", trace)
 
-	params := &acp.PromptParams{
-		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "hello"}},
-		Meta:   acp.OptValue(meta),
+	request := &acp.PromptRequest{
+		SessionID: "s",
+		Prompt:    []acp.ContentBlock{&acp.TextContent{Text: "hello"}},
+		Meta:      acp.OptValue(meta),
 	}
-	encoded, err := json.Marshal(params)
+	encoded, err := json.Marshal(request)
 	if err != nil {
 		panic(err)
 	}
@@ -561,7 +562,7 @@ func ExampleMeta() {
 
 	// Output:
 	// present: true trace: abc123
-	// {"prompt":[{"type":"text","text":"hello"}],"_meta":{"example.com/trace":"abc123"}}
+	// {"sessionId":"s","prompt":[{"type":"text","text":"hello"}],"_meta":{"example.com/trace":"abc123"}}
 }
 
 // Elicitation is the agent asking the user for structured input. The client

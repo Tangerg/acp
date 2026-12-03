@@ -76,6 +76,7 @@ The manifest supplies the remaining Go decisions.
   shape. For example, `RequestId` uses `jsonrpc.ID`.
 - **`projections`** derives a caller's parameters from a wire type and names the
   fields supplied by its session or terminal handle. Each source is also a root.
+  Only the complete wire payload has ACP JSON codecs.
 
 ## Licence and attribution
 

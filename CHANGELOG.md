@@ -6,6 +6,11 @@ migration instructions.
 
 ## Unreleased
 
+- The 14 generated handle parameter types relinquish `MarshalJSON` and
+  `UnmarshalJSON`. Pass `PromptParams` to `session.Prompt`; use
+  `PromptRequest{SessionID: id, Prompt: blocks}` with `encoding/json`.
+  The same migration applies to the session, workspace and terminal methods.
+
 - Stable ACP v1.35.0 reserves `type: "boolean"` for JSON boolean values in
   `session/set_config_option`. Send `{"type":"boolean","value":true}` for a
   boolean or `{"value":"enabled"}` for a selection. A string with the boolean

@@ -25,10 +25,9 @@ func (p *planner) planProjection(name string, spec ProjectionSpec) error {
 		return claimErr
 	}
 
-	body := &structBody{
-		CatchAll:   sourceBody.CatchAll,
-		Flattened:  sourceBody.Flattened,
-		Projection: &Projection{From: source},
+	body := &projectionBody{
+		structBody: structBody{CatchAll: sourceBody.CatchAll, Flattened: sourceBody.Flattened},
+		From:       source,
 	}
 	def := &Def{
 		GoName: name,
@@ -39,7 +38,7 @@ func (p *planner) planProjection(name string, spec ProjectionSpec) error {
 			"",
 		}, wrap(spec.Why+" It is "+spec.From+" without "+
 			quotedList(spec.Without)+", which the handle owns, so every other property survives — "+
-			"including _meta.")...),
+			"including _meta. For ACP JSON encoding and decoding, use "+spec.From+".")...),
 	}
 
 	for _, field := range sourceBody.Fields {
@@ -52,7 +51,7 @@ func (p *planner) planProjection(name string, spec ProjectionSpec) error {
 		if index < 0 {
 			return fmt.Errorf("%s has no %q property to leave out", spec.From, property)
 		}
-		body.Projection.Bound = append(body.Projection.Bound, sourceBody.Fields[index])
+		body.Bound = append(body.Bound, sourceBody.Fields[index])
 	}
 
 	p.add(def)

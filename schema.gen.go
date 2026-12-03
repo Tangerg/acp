@@ -1281,7 +1281,7 @@ func (x CancelNotification) MarshalJSON() ([]byte, error) {
 // A ClientSession binds the session identifier. Cancel still takes params
 // because the notification carries _meta too. It is CancelNotification without
 // "sessionId", which the handle owns, so every other property survives —
-// including _meta.
+// including _meta. For ACP JSON encoding and decoding, use CancelNotification.
 type CancelParams struct {
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -1289,34 +1289,6 @@ type CancelParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *CancelParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = CancelParams{}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x CancelParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the CancelNotification these parameters describe once the handle supplies its identifiers.
@@ -1588,7 +1560,8 @@ func (x ClientSessionCapabilities) MarshalJSON() ([]byte, error) {
 // A ClientSession binds the session identifier. Close still takes params
 // because the request carries _meta too. It is CloseSessionRequest without
 // "sessionId", which the handle owns, so every other property survives —
-// including _meta.
+// including _meta. For ACP JSON encoding and decoding, use
+// CloseSessionRequest.
 type CloseSessionParams struct {
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -1596,34 +1569,6 @@ type CloseSessionParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *CloseSessionParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = CloseSessionParams{}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x CloseSessionParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the CloseSessionRequest these parameters describe once the handle supplies its identifiers.
@@ -2925,7 +2870,8 @@ func unmarshalCreateElicitationResponseValue(data json.RawMessage) (CreateElicit
 //
 // An AgentSession binds the session identifier. It is CreateTerminalRequest
 // without "sessionId", which the handle owns, so every other property survives
-// — including _meta.
+// — including _meta. For ACP JSON encoding and decoding, use
+// CreateTerminalRequest.
 type CreateTerminalParams struct {
 	// The command to execute.
 	Command string
@@ -2955,109 +2901,6 @@ type CreateTerminalParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *CreateTerminalParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = CreateTerminalParams{}
-
-	if raw, ok := object["command"]; ok {
-		value, err := wire.UnmarshalValue[string](raw)
-		if err != nil {
-			return wire.At("command", err)
-		}
-		x.Command = value
-	} else {
-		return wire.At("command", wire.ErrRequired)
-	}
-
-	if raw, ok := object["args"]; ok {
-		if wire.IsNull(raw) {
-			x.Args = []string{}
-		} else {
-			value, err := wire.UnmarshalSlice[string](raw)
-			if err != nil {
-				return wire.At("args", err)
-			}
-			x.Args = value
-		}
-	}
-
-	if raw, ok := object["env"]; ok {
-		if wire.IsNull(raw) {
-			x.Env = []EnvVariable{}
-		} else {
-			value, err := wire.UnmarshalSlice[EnvVariable](raw)
-			if err != nil {
-				return wire.At("env", err)
-			}
-			x.Env = value
-		}
-	}
-
-	if raw, ok := object["cwd"]; ok {
-		if wire.IsNull(raw) {
-			x.Cwd = OptNull[string]()
-		} else {
-			value, err := wire.UnmarshalValue[string](raw)
-			if err != nil {
-				return wire.At("cwd", err)
-			}
-			x.Cwd = OptValue(value)
-		}
-	}
-
-	if raw, ok := object["outputByteLimit"]; ok {
-		if wire.IsNull(raw) {
-			x.OutputByteLimit = OptNull[uint64]()
-		} else {
-			value, err := wire.UnmarshalValue[uint64](raw)
-			if err != nil {
-				return wire.At("outputByteLimit", err)
-			}
-			x.OutputByteLimit = OptValue(value)
-		}
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x CreateTerminalParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.Set("command", x.Command)
-	if x.Args != nil {
-		raw, err := wire.MarshalSlice(x.Args)
-		if err != nil {
-			return nil, wire.At("args", err)
-		}
-		writer.SetRaw("args", raw)
-	}
-	if x.Env != nil {
-		raw, err := wire.MarshalSlice(x.Env)
-		if err != nil {
-			return nil, wire.At("env", err)
-		}
-		writer.SetRaw("env", raw)
-	}
-	writer.SetOptional("cwd", x.Cwd)
-	writer.SetOptional("outputByteLimit", x.OutputByteLimit)
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the CreateTerminalRequest these parameters describe once the handle supplies its identifiers.
@@ -6081,7 +5924,8 @@ func (x IntegerPropertySchema) MarshalJSON() ([]byte, error) {
 //
 // A TerminalHandle binds both identifiers. It is KillTerminalRequest without
 // "sessionId" and "terminalId", which the handle owns, so every other property
-// survives — including _meta.
+// survives — including _meta. For ACP JSON encoding and decoding, use
+// KillTerminalRequest.
 type KillTerminalParams struct {
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -6089,34 +5933,6 @@ type KillTerminalParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *KillTerminalParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = KillTerminalParams{}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x KillTerminalParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the KillTerminalRequest these parameters describe once the handle supplies its identifiers.
@@ -8817,7 +8633,7 @@ func (x PromptCapabilities) MarshalJSON() ([]byte, error) {
 //
 // A ClientSession binds the session identifier. It is PromptRequest without
 // "sessionId", which the handle owns, so every other property survives —
-// including _meta.
+// including _meta. For ACP JSON encoding and decoding, use PromptRequest.
 type PromptParams struct {
 	// The blocks of content that compose the user's message.
 	//
@@ -8840,51 +8656,6 @@ type PromptParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *PromptParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = PromptParams{}
-
-	if raw, ok := object["prompt"]; ok {
-		value, err := wire.UnmarshalSliceFunc(raw, unmarshalContentBlock)
-		if err != nil {
-			return wire.At("prompt", err)
-		}
-		x.Prompt = value
-	} else {
-		return wire.At("prompt", wire.ErrRequired)
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x PromptParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	{
-		raw, err := wire.MarshalSliceFunc(x.Prompt, marshalContentBlock)
-		if err != nil {
-			return nil, wire.At("prompt", err)
-		}
-		writer.SetRaw("prompt", raw)
-	}
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the PromptRequest these parameters describe once the handle supplies its identifiers.
@@ -9060,7 +8831,8 @@ func (x *ProtocolVersion) UnmarshalJSON(data []byte) error {
 //
 // An AgentSession binds the session identifier. It is ReadTextFileRequest
 // without "sessionId", which the handle owns, so every other property survives
-// — including _meta.
+// — including _meta. For ACP JSON encoding and decoding, use
+// ReadTextFileRequest.
 type ReadTextFileParams struct {
 	// Absolute path to the file to read.
 	Path string
@@ -9077,71 +8849,6 @@ type ReadTextFileParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *ReadTextFileParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = ReadTextFileParams{}
-
-	if raw, ok := object["path"]; ok {
-		value, err := wire.UnmarshalValue[string](raw)
-		if err != nil {
-			return wire.At("path", err)
-		}
-		x.Path = value
-	} else {
-		return wire.At("path", wire.ErrRequired)
-	}
-
-	if raw, ok := object["line"]; ok {
-		if wire.IsNull(raw) {
-			x.Line = OptNull[uint32]()
-		} else {
-			value, err := wire.UnmarshalValue[uint32](raw)
-			if err != nil {
-				return wire.At("line", err)
-			}
-			x.Line = OptValue(value)
-		}
-	}
-
-	if raw, ok := object["limit"]; ok {
-		if wire.IsNull(raw) {
-			x.Limit = OptNull[uint32]()
-		} else {
-			value, err := wire.UnmarshalValue[uint32](raw)
-			if err != nil {
-				return wire.At("limit", err)
-			}
-			x.Limit = OptValue(value)
-		}
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x ReadTextFileParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.Set("path", x.Path)
-	writer.SetOptional("line", x.Line)
-	writer.SetOptional("limit", x.Limit)
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the ReadTextFileRequest these parameters describe once the handle supplies its identifiers.
@@ -9314,7 +9021,8 @@ func (x ReadTextFileResponse) MarshalJSON() ([]byte, error) {
 //
 // A TerminalHandle binds both identifiers. It is ReleaseTerminalRequest
 // without "sessionId" and "terminalId", which the handle owns, so every other
-// property survives — including _meta.
+// property survives — including _meta. For ACP JSON encoding and decoding,
+// use ReleaseTerminalRequest.
 type ReleaseTerminalParams struct {
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -9322,34 +9030,6 @@ type ReleaseTerminalParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *ReleaseTerminalParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = ReleaseTerminalParams{}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x ReleaseTerminalParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the ReleaseTerminalRequest these parameters describe once the handle supplies its identifiers.
@@ -9566,7 +9246,8 @@ func (x RequestPermissionOutcomeCancelled) MarshalJSON() ([]byte, error) {
 //
 // An AgentSession binds the session identifier. It is RequestPermissionRequest
 // without "sessionId", which the handle owns, so every other property survives
-// — including _meta.
+// — including _meta. For ACP JSON encoding and decoding, use
+// RequestPermissionRequest.
 type RequestPermissionParams struct {
 	// Details about the tool call requiring permission.
 	ToolCall ToolCallUpdate
@@ -9580,62 +9261,6 @@ type RequestPermissionParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *RequestPermissionParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = RequestPermissionParams{}
-
-	if raw, ok := object["toolCall"]; ok {
-		value, err := wire.UnmarshalValue[ToolCallUpdate](raw)
-		if err != nil {
-			return wire.At("toolCall", err)
-		}
-		x.ToolCall = value
-	} else {
-		return wire.At("toolCall", wire.ErrRequired)
-	}
-
-	if raw, ok := object["options"]; ok {
-		value, err := wire.UnmarshalSlice[PermissionOption](raw)
-		if err != nil {
-			return wire.At("options", err)
-		}
-		x.Options = value
-	} else {
-		return wire.At("options", wire.ErrRequired)
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x RequestPermissionParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.Set("toolCall", x.ToolCall)
-	{
-		raw, err := wire.MarshalSlice(x.Options)
-		if err != nil {
-			return nil, wire.At("options", err)
-		}
-		writer.SetRaw("options", raw)
-	}
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the RequestPermissionRequest these parameters describe once the handle supplies its identifiers.
@@ -12559,7 +12184,8 @@ func unmarshalSessionUpdate(data json.RawMessage) (SessionUpdate, error) {
 //
 // An AgentSession binds the session identifier. It is SessionNotification
 // without "sessionId", which the handle owns, so every other property survives
-// — including _meta.
+// — including _meta. For ACP JSON encoding and decoding, use
+// SessionNotification.
 type SessionUpdateParams struct {
 	// The actual update content.
 	Update SessionUpdate
@@ -12570,51 +12196,6 @@ type SessionUpdateParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *SessionUpdateParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = SessionUpdateParams{}
-
-	if raw, ok := object["update"]; ok {
-		value, err := unmarshalSessionUpdate(raw)
-		if err != nil {
-			return wire.At("update", err)
-		}
-		x.Update = value
-	} else {
-		return wire.At("update", wire.ErrRequired)
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x SessionUpdateParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	{
-		raw, err := marshalSessionUpdate(x.Update)
-		if err != nil {
-			return nil, wire.At("update", err)
-		}
-		writer.SetRaw("update", raw)
-	}
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the SessionNotification these parameters describe once the handle supplies its identifiers.
@@ -12633,7 +12214,8 @@ func (x *SessionUpdateParams) bind(sessionID SessionID) *SessionNotification {
 //
 // A ClientSession binds the session identifier. It is
 // SetSessionConfigOptionRequest without "sessionId", which the handle owns, so
-// every other property survives — including _meta.
+// every other property survives — including _meta. For ACP JSON encoding and
+// decoding, use SetSessionConfigOptionRequest.
 type SetSessionConfigOptionParams struct {
 	// The ID of the configuration option to set.
 	ConfigID SessionConfigID
@@ -12649,60 +12231,6 @@ type SetSessionConfigOptionParams struct {
 	// same JSON object as the properties above. A Go struct cannot be several shapes
 	// at once, so it holds the choice here and the encoder flattens it back.
 	Value SetSessionConfigOptionRequestValue
-}
-
-func (x *SetSessionConfigOptionParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = SetSessionConfigOptionParams{}
-
-	if raw, ok := object["configId"]; ok {
-		value, err := wire.UnmarshalValue[SessionConfigID](raw)
-		if err != nil {
-			return wire.At("configId", err)
-		}
-		x.ConfigID = value
-	} else {
-		return wire.At("configId", wire.ErrRequired)
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	{
-		value, err := unmarshalSetSessionConfigOptionRequestValue(data)
-		if err != nil {
-			return err
-		}
-		x.Value = value
-	}
-
-	return nil
-}
-
-func (x SetSessionConfigOptionParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.Set("configId", x.ConfigID)
-	writer.SetOptional("_meta", x.Meta)
-	{
-		raw, err := marshalSetSessionConfigOptionRequestValue(x.Value)
-		if err != nil {
-			return nil, err
-		}
-		writer.Embed(raw)
-	}
-
-	return writer.Bytes()
 }
 
 // bind is the SetSessionConfigOptionRequest these parameters describe once the handle supplies its identifiers.
@@ -13002,7 +12530,8 @@ func (x SetSessionConfigOptionResponse) MarshalJSON() ([]byte, error) {
 //
 // A ClientSession binds the session identifier. It is SetSessionModeRequest
 // without "sessionId", which the handle owns, so every other property survives
-// — including _meta.
+// — including _meta. For ACP JSON encoding and decoding, use
+// SetSessionModeRequest.
 type SetSessionModeParams struct {
 	// The ID of the mode to set.
 	ModeID SessionModeID
@@ -13013,45 +12542,6 @@ type SetSessionModeParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *SetSessionModeParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = SetSessionModeParams{}
-
-	if raw, ok := object["modeId"]; ok {
-		value, err := wire.UnmarshalValue[SessionModeID](raw)
-		if err != nil {
-			return wire.At("modeId", err)
-		}
-		x.ModeID = value
-	} else {
-		return wire.At("modeId", wire.ErrRequired)
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x SetSessionModeParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.Set("modeId", x.ModeID)
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the SetSessionModeRequest these parameters describe once the handle supplies its identifiers.
@@ -14308,7 +13798,8 @@ func (x *TerminalID) UnmarshalJSON(data []byte) error {
 //
 // A TerminalHandle binds both identifiers. It is TerminalOutputRequest without
 // "sessionId" and "terminalId", which the handle owns, so every other property
-// survives — including _meta.
+// survives — including _meta. For ACP JSON encoding and decoding, use
+// TerminalOutputRequest.
 type TerminalOutputParams struct {
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -14316,34 +13807,6 @@ type TerminalOutputParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *TerminalOutputParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = TerminalOutputParams{}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x TerminalOutputParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the TerminalOutputRequest these parameters describe once the handle supplies its identifiers.
@@ -15591,7 +15054,8 @@ type UserMessageChunk struct {
 //
 // A TerminalHandle binds both identifiers. It is WaitForTerminalExitRequest
 // without "sessionId" and "terminalId", which the handle owns, so every other
-// property survives — including _meta.
+// property survives — including _meta. For ACP JSON encoding and decoding,
+// use WaitForTerminalExitRequest.
 type WaitForTerminalExitParams struct {
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -15599,34 +15063,6 @@ type WaitForTerminalExitParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *WaitForTerminalExitParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = WaitForTerminalExitParams{}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x WaitForTerminalExitParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the WaitForTerminalExitRequest these parameters describe once the handle supplies its identifiers.
@@ -15779,7 +15215,8 @@ func (x WaitForTerminalExitResponse) MarshalJSON() ([]byte, error) {
 //
 // An AgentSession binds the session identifier. It is WriteTextFileRequest
 // without "sessionId", which the handle owns, so every other property survives
-// — including _meta.
+// — including _meta. For ACP JSON encoding and decoding, use
+// WriteTextFileRequest.
 type WriteTextFileParams struct {
 	// Absolute path to the file to write.
 	Path string
@@ -15793,56 +15230,6 @@ type WriteTextFileParams struct {
 	//
 	// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility).
 	Meta Opt[Meta]
-}
-
-func (x *WriteTextFileParams) UnmarshalJSON(data []byte) error {
-	object, objectErr := wire.DecodeObject(data)
-	if objectErr != nil {
-		return objectErr
-	}
-	*x = WriteTextFileParams{}
-
-	if raw, ok := object["path"]; ok {
-		value, err := wire.UnmarshalValue[string](raw)
-		if err != nil {
-			return wire.At("path", err)
-		}
-		x.Path = value
-	} else {
-		return wire.At("path", wire.ErrRequired)
-	}
-
-	if raw, ok := object["content"]; ok {
-		value, err := wire.UnmarshalValue[string](raw)
-		if err != nil {
-			return wire.At("content", err)
-		}
-		x.Content = value
-	} else {
-		return wire.At("content", wire.ErrRequired)
-	}
-
-	if raw, ok := object["_meta"]; ok {
-		if wire.IsNull(raw) {
-			x.Meta = OptNull[Meta]()
-		} else {
-			value, err := wire.UnmarshalValue[Meta](raw)
-			if err == nil {
-				x.Meta = OptValue(value)
-			}
-		}
-	}
-
-	return nil
-}
-
-func (x WriteTextFileParams) MarshalJSON() ([]byte, error) {
-	var writer wire.ObjectWriter
-	writer.Set("path", x.Path)
-	writer.Set("content", x.Content)
-	writer.SetOptional("_meta", x.Meta)
-
-	return writer.Bytes()
 }
 
 // bind is the WriteTextFileRequest these parameters describe once the handle supplies its identifiers.

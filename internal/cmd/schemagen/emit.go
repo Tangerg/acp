@@ -122,6 +122,9 @@ func (e *emitter) definition(def *Def) {
 	switch body := def.Body.(type) {
 	case *structBody:
 		e.structDef(def, body)
+	case *projectionBody:
+		e.structDeclaration(def, &body.structBody)
+		e.projection(def, body)
 	case *newtypeBody:
 		e.newtype(def, body)
 	case nullArmBody:
@@ -184,12 +187,22 @@ func (e *emitter) namedValueUnmarshal(def *Def, base *ValueType) {
 // -- structs -----------------------------------------------------------------
 
 func (e *emitter) structDef(def *Def, body *structBody) {
+	e.structDeclaration(def, body)
+	if body.Embeds != "" {
+		// The embedded payload's codec is promoted: the planner refuses a wrapper
+		// with properties of its own, so the payload is the whole of its JSON.
+		return
+	}
+	e.structUnmarshal(def, body)
+	e.structMarshal(def, body)
+	if body.CatchAll != nil {
+		e.catchAllValidate(def, body.CatchAll)
+	}
+}
+
+func (e *emitter) structDeclaration(def *Def, body *structBody) {
 	if len(body.Fields) == 0 && body.Embeds == "" && body.Flattened == nil && body.CatchAll == nil {
-		// A type the schema gives no properties is still an object on the wire.
 		e.printf("%stype %s struct{}\n\n", comment("", def.Doc), def.GoName)
-		e.structUnmarshal(def, body)
-		e.structMarshal(def, body)
-		e.projection(def, body)
 		return
 	}
 	e.printf("%stype %s struct {\n", comment("", def.Doc), def.GoName)
@@ -222,18 +235,6 @@ func (e *emitter) structDef(def *Def, body *structBody) {
 		e.printf("\t%s map[string]json.RawMessage\n", retainedField)
 	}
 	e.printf("}\n\n")
-
-	if body.Embeds != "" {
-		// The embedded payload's codec is promoted: the planner refuses a wrapper
-		// with properties of its own, so the payload is the whole of its JSON.
-		return
-	}
-	e.structUnmarshal(def, body)
-	e.structMarshal(def, body)
-	if body.CatchAll != nil {
-		e.catchAllValidate(def, body.CatchAll)
-	}
-	e.projection(def, body)
 }
 
 func (e *emitter) structUnmarshal(def *Def, body *structBody) {
@@ -486,13 +487,10 @@ func stringConstraints(value *ValueType) string {
 // projection emits the conversion from a handle-facing params type back to the
 // wire request, given the identifiers the handle owns. A nil receiver is the
 // zero params value.
-func (e *emitter) projection(def *Def, body *structBody) {
-	if body.Projection == nil {
-		return
-	}
-	source, sourceBody := body.Projection.From, body.Projection.From.structure()
-	params := make([]string, len(body.Projection.Bound))
-	for i, field := range body.Projection.Bound {
+func (e *emitter) projection(def *Def, body *projectionBody) {
+	source, sourceBody := body.From, body.From.structure()
+	params := make([]string, len(body.Bound))
+	for i, field := range body.Bound {
 		params[i] = unexport(field.GoName) + " " + fieldType(field)
 	}
 	e.printf("// bind is the %s these parameters describe once the handle supplies its identifiers.\n",
@@ -501,7 +499,7 @@ func (e *emitter) projection(def *Def, body *structBody) {
 	e.printf("\tif x == nil {\n\t\tx = new(%s)\n\t}\n", def.GoName)
 	e.printf("\treturn &%s{\n", source.GoName)
 	for _, field := range sourceBody.Fields {
-		if slices.Contains(body.Projection.Bound, field) {
+		if slices.Contains(body.Bound, field) {
 			e.printf("\t\t%s: %s,\n", field.GoName, unexport(field.GoName))
 			continue
 		}

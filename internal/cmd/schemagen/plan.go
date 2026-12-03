@@ -52,8 +52,6 @@ type structBody struct {
 	UntaggedFallback *tagExclusion
 	// Flattened is the union a struct carries in its own JSON object, or nil.
 	Flattened *Def
-	// Projection is set on a handle-facing params type.
-	Projection *Projection
 }
 
 // A newtypeBody is one Go scalar or container under a name of its own.
@@ -161,9 +159,9 @@ type catchAllAlternative struct {
 	Required []string
 }
 
-// A Projection derives a handle-facing params type from a wire request: the
-// request minus the identifiers its handle supplies.
-type Projection struct {
+// A projectionBody declares Go arguments and the binding to their wire request.
+type projectionBody struct {
+	structBody
 	From *Def
 	// Bound are the source fields the handle supplies, in the manifest's order.
 	Bound []*Field
