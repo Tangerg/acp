@@ -198,7 +198,7 @@ must have the entry and `README.md`'s table must name it, because a tag is the o
 that a later commit cannot correct. It then checks compatibility against the preceding tag before creating and
 pushing the release.
 
-Run `scripts/check-release.sh` to compare the working module with its latest tagged baseline.
+Run `scripts/check-release.sh` from a clean checkout to compare its module with the latest tagged baseline.
 To check a proposed version, run `scripts/check-release.sh proposed vX.Y.Z`. Both the release
 script and CI use that command. CI also checks the module path on a published tag.
 The checker reads this module's versions directly from Git and downloads its dependencies

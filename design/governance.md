@@ -372,3 +372,39 @@ Set `ACP_TYPESCRIPT_SDK` to a local reference checkout containing the pinned
 commit to run both scripts from that checkout. The portability, fuzzing,
 documentation and static checks use the commands in the
 [CI workflow](../.github/workflows/ci.yml).
+
+## Dependency and lifecycle review
+
+This pass started on `028385f` after the preceding work reached main. The
+stable protocol and reference pins remained ACP v1.35.0 and SDK 2.12.0.
+
+| Commit | Change and verification |
+| --- | --- |
+| `77338e0` | Updated the Go floor, Node major, dependency lock and six Go verification tools. All seven modules in `go.mod` and all 157 distinct locked npm packages matched their registry releases. The three GitHub Actions major tags resolved to their latest stable releases. A clean install, audit, documentation checks and reference recordings passed. |
+| `7aad2e6` | Schema keyword presence, property order and default validation now come from the same typed decode. Two raw definition walks and the handwritten JSON token skipper were deleted. The generator rejects duplicate keywords and locates errors inside unreferenced map values. Its independent build reproduced all three published outputs. |
+| `d7ce170` | A URL create that was declined at capacity used to discard an earlier acceptance on both peers. Eviction now compares accepted interactions. A failed completion retains its original age. A real TypeScript client accepted one URL, declined the next and received the original completion from the Go agent before the prompt ended. |
+| `93ef781` | The CLI and CI invoke one release checker. A hosted run had failed while fetching a third-party module through Git. A fresh module cache now uses Git only for ACP. An isolated release dry run and the published v0.4.0 check passed. A proposed v2.0.0 failed the module path check. |
+| `6589d9c` | The form compiler extracts structural and pattern constraints in one property pass. Both validators read the same encoded answer. The shared object writer rejects malformed UTF-8 keys that previously collapsed two different Go map entries into one JSON name. Public codec and connected form tests cover the behavior. |
+
+The full race suite passed on macOS arm64 with Go 1.27.4. Four fuzz targets
+ran for 30 seconds each, all benchmarks ran, six cross-target vet and build
+checks passed, and lint and reachability passed for Linux, macOS and Windows.
+The Go and npm vulnerability checks reported no findings. Three editor traces
+replayed. The reference SDK reproduced 169 fixture outcomes and five complete
+subprocess transcripts byte for byte. Both Flame binaries built with the
+working module in a private copy of Flame `fb76f8ed9`.
+
+The Go module graph also lists five modules used only in upstream dependency
+graphs. `go mod why -m` confirmed that none supplies a package to this module
+or its tests. Adding explicit requirements for them and running `go mod tidy`
+removed all five. The official SDK recordings use its own pinned lockfile.
+
+The separate form matcher remains necessary to report cancellation and resource
+limits. Handle parameters continue to follow their individual wire methods
+through generation, so a future field reaches the corresponding caller. The
+terminal handoff still owns a resource when a caller leaves during creation.
+These boundaries serve different contracts.
+
+Use the integrated verification commands above and `scripts/check-release.sh`
+from a clean checkout with its release tags to repeat the checks. This pass raises the Go
+floor to 1.27.4 and preserves the public method signatures.
