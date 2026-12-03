@@ -77,7 +77,7 @@ func TestARequestScopedElicitationNamesTheRequestBeingServed(t *testing.T) {
 			conn *acp.AgentConn,
 			_ *acp.AuthenticateRequest,
 		) (*acp.AuthenticateResponse, error) {
-			_, elicitErr = conn.CreateElicitation(ctx, acp.NewFormElicitation("paste your token", formSchema()))
+			_, elicitErr = conn.CreateElicitation(ctx, acp.NewFormElicitation("Which branch should I use?", formSchema()))
 			return &acp.AuthenticateResponse{}, nil
 		},
 	})
@@ -297,7 +297,7 @@ func TestARequestScopeRefusesAToolCall(t *testing.T) {
 		session *acp.AgentSession,
 		_ *acp.PromptRequest,
 	) (*acp.PromptResponse, error) {
-		form := acp.NewFormElicitation("paste your token", formSchema())
+		form := acp.NewFormElicitation("Which branch should I use?", formSchema())
 		form.ToolCallID = acp.OptValue(acp.ToolCallID("call-1"))
 		_, withToolCall = session.Conn().CreateElicitation(ctx, form)
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
@@ -348,7 +348,7 @@ func TestARequestScopeOutsideAHandlerIsRefused(t *testing.T) {
 
 	// The prompt has been answered, so this context belongs to no request.
 	conn := <-agentConn
-	_, err = conn.CreateElicitation(context.Background(), acp.NewFormElicitation("paste your token", formSchema()))
+	_, err = conn.CreateElicitation(context.Background(), acp.NewFormElicitation("Which branch should I use?", formSchema()))
 	if err == nil || !strings.Contains(err.Error(), "must be called from a handler") {
 		t.Errorf("eliciting outside a handler was answered %v, want a refusal saying where it belongs", err)
 	}

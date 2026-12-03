@@ -6,6 +6,10 @@ migration instructions.
 
 ## Unreleased
 
+- `elicitation/create` returns invalid params (`-32602`) for an unadvertised
+  mode even when the client advertised zero modes. Clients previously returned
+  method not found (`-32601`) in that case.
+
 - Generated ACP payloads reject malformed UTF-8 in object keys before encoding.
   Distinct map entries and form fields retain their names on the wire.
 

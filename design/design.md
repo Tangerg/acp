@@ -862,15 +862,15 @@ compiled object; edits to the handler's wire model cannot change the constraints
 
 ### Two modes, two capabilities, one method
 
-`elicitation` says the client serves the method; `elicitation.form` and
-`elicitation.url` say which shapes it can render. So `ElicitationHandlers` is two
-handler fields that advertise themselves, the way the two file-system booleans
-are two fields, and the dispatcher routes on the mode the request carries.
+The client advertises each supported mode through `elicitation.form` or
+`elicitation.url`. The request's `mode` selects the corresponding handler.
+An omitted, null or empty `elicitation` capability advertises zero modes.
 
 Construction proves that every advertised mode has a handler. An explicit client
 advertisement can offer a subset of its installed handlers. Inbound registration
 checks the negotiated mode before reserving an identifier or invoking a handler.
-A request for another mode receives invalid-params when the method was advertised.
+Every unadvertised mode receives invalid params (`-32602`), including when
+the client advertised zero modes. [ACP v1 elicitation](https://agentclientprotocol.com/protocol/v1/elicitation#url-completion)
 
 `elicitation/complete` is the exception that gates a method on a mode. It exists
 only to finish a URL elicitation, so `elicitation.url` gates the method itself.

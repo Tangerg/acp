@@ -79,10 +79,8 @@ func clientLeaf(
 	}
 }
 
-// gates maps every standard method to its gating capability. A nil entry is a
-// baseline method no capability gates: the lifecycle, a turn, cancellation, and
-// the two session methods an agent offers by data rather than by advertisement
-// (modes and configuration options it returns from session/new).
+// gates maps every standard method to its method-level capability. A nil entry
+// leaves any parameter restrictions to the method's admission checks.
 var gates = map[string]methodCapability{
 	methodInitialize:               nil,
 	methodAuthenticate:             nil,
@@ -120,10 +118,9 @@ var gates = map[string]methodCapability{
 	methodTerminalKill:        terminalCapability,
 	methodTerminalRelease:     terminalCapability,
 
-	// The elicitation modes gate a parameter rather than a method; the method is
-	// available when any mode is. elicitation/complete exists only to finish a
-	// URL elicitation, so the url mode gates it.
-	methodElicitationCreate:   clientLeaf("elicitation", capabilityField[ClientCapabilities]{get: anyElicitationMode}),
+	// Create checks its mode parameter even when no mode was advertised.
+	// Complete applies only to URL interactions.
+	methodElicitationCreate:   nil,
 	methodElicitationComplete: clientLeaf(elicitationURL.leaf, capabilityField[ClientCapabilities]{get: elicitationURL.advertisedIn}),
 }
 

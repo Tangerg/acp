@@ -112,10 +112,14 @@ func NewClient(config *ClientConfig) (*Client, error) {
 	}, nil
 }
 
-// methods binds every standard method a client serves to this configuration's
-// handlers. A handler that is not set leaves its method unbound.
+// methods binds the standard methods a client serves and their admission checks.
 func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
+	var elicitation ElicitationHandlers
+	if c.Elicitation != nil {
+		elicitation = *c.Elicitation
+	}
 	methods := map[string]*methodBinding[*ClientConn]{
+		methodElicitationCreate:        admitted(serveElicitation(elicitation), (*ClientConn).registerElicitation),
 		methodSessionUpdate:            notified(c.SessionUpdate),
 		methodSessionRequestPermission: admitted(servePermission(c.RequestPermission), (*ClientConn).registerPermission),
 		methodFsReadTextFile:           handled(c.ReadTextFile),
@@ -128,14 +132,9 @@ func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 		methods[methodTerminalKill] = handled(terminal.Kill)
 		methods[methodTerminalRelease] = handled(terminal.Release)
 	}
-	if elicitation := c.Elicitation; elicitation != nil {
-		handlers := *elicitation
-		methods[methodElicitationCreate] = admitted(serveElicitation(handlers), (*ClientConn).registerElicitation)
-		// The connection tracks accepted URL interactions whether or not the
-		// application wants to hear about their completion.
-		if handlers.URL != nil {
-			methods[methodElicitationComplete] = notified(serveCompletion(handlers.Complete))
-		}
+	// The connection tracks accepted URLs even without an application callback.
+	if elicitation.URL != nil {
+		methods[methodElicitationComplete] = notified(serveCompletion(elicitation.Complete))
 	}
 	return methods
 }

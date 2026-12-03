@@ -254,28 +254,29 @@ func TestAnUnadvertisedModeIsRefusedInbound(t *testing.T) {
 }
 
 func TestElicitationAdmissionRespectsTheStatedModeSubset(t *testing.T) {
+	const url = `{"message":"?","mode":"url","sessionId":"s","url":"https://example.invalid/","elicitationId":"e"}`
+	const form = `{"message":"?","mode":"form","sessionId":"s","requestedSchema":{"type":"object","properties":{}}}`
+	handlers := &ElicitationHandlers{Form: formStub, URL: urlStub}
 	for _, test := range []struct {
-		name    string
-		offered ElicitationCapabilities
-		params  string
+		name     string
+		offered  Opt[ElicitationCapabilities]
+		handlers *ElicitationHandlers
+		params   string
 	}{
-		{
-			"form only",
-			ElicitationCapabilities{Form: OptValue(ElicitationFormCapabilities{})},
-			`{"message":"?","mode":"url","sessionId":"s","url":"https://example.invalid/","elicitationId":"e"}`,
-		},
-		{
-			"URL only",
-			ElicitationCapabilities{URL: OptValue(ElicitationURLCapabilities{})},
-			`{"message":"?","mode":"form","sessionId":"s","requestedSchema":{"type":"object","properties":{}}}`,
-		},
+		{"no handlers form", Opt[ElicitationCapabilities]{}, nil, form},
+		{"no handlers URL", Opt[ElicitationCapabilities]{}, nil, url},
+		{"null advertisement", OptNull[ElicitationCapabilities](), handlers, form},
+		{"empty advertisement", OptValue(ElicitationCapabilities{}), handlers, url},
+		{"null modes", OptValue(ElicitationCapabilities{Form: OptNull[ElicitationFormCapabilities](), URL: OptNull[ElicitationURLCapabilities]()}), handlers, form},
+		{"form only", OptValue(ElicitationCapabilities{Form: OptValue(ElicitationFormCapabilities{})}), handlers, url},
+		{"URL only", OptValue(ElicitationCapabilities{URL: OptValue(ElicitationURLCapabilities{})}), handlers, form},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client, err := NewClient(&ClientConfig{
 				SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 				RequestPermission: denyingPermissionInternal,
-				Elicitation:       &ElicitationHandlers{Form: formStub, URL: urlStub},
-				Capabilities:      &ClientCapabilities{Elicitation: OptValue(test.offered)},
+				Elicitation:       test.handlers,
+				Capabilities:      &ClientCapabilities{Elicitation: test.offered},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -313,33 +314,6 @@ func TestAFormHandlerCannotRewriteTheSchemaUsedToValidateItsAnswer(t *testing.T)
 	}
 	if code := readRawErrorCode(t, stream); code != ErrorCodeInternalError {
 		t.Errorf("invalid answer returned %v, want internal error", code)
-	}
-}
-
-// A client that serves no elicitation at all refuses the method rather than the
-// mode: it advertised nothing, so the agent was told the method was not there.
-func TestElicitationIsMethodNotFoundWithoutHandlers(t *testing.T) {
-	client, err := NewClient(&ClientConfig{
-		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
-		RequestPermission: denyingPermissionInternal,
-	})
-	if err != nil {
-		t.Fatalf("NewClient: %v", err)
-	}
-
-	stream, conn := connectRawClient(t, client)
-	defer conn.Close() //nolint:errcheck // idempotent.
-
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
-	defer cancel()
-
-	form := `{"message":"?","mode":"form","requestedSchema":{"type":"object","properties":{}},` +
-		`"sessionId":"sess-1"}`
-	if err := stream.Write(ctx, rawCall(7, methodElicitationCreate, form)); err != nil {
-		t.Fatalf("write the form elicitation: %v", err)
-	}
-	if code := readRawErrorCode(t, stream); code != ErrorCodeMethodNotFound {
-		t.Errorf("an unadvertised method was answered %v, want method not found", code)
 	}
 }
 
@@ -464,10 +438,8 @@ func TestTheRecordedEditorCanBeElicitedFrom(t *testing.T) {
 		t.Fatal("the transcript no longer carries an initialize advertising elicitation")
 	}
 
-	for _, method := range []string{methodElicitationCreate, methodElicitationComplete} {
-		if err := peer.refusesOutbound(method); err != nil {
-			t.Errorf("the editor advertised %s and the gate refused it: %v", method, err)
-		}
+	if err := peer.refusesOutbound(methodElicitationComplete); err != nil {
+		t.Errorf("the editor advertised URL completion and the gate refused it: %v", err)
 	}
 	for name, mode := range map[string]CreateElicitationRequestValue{
 		"form": &ElicitationFormMode{},

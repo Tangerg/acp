@@ -8,15 +8,12 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
-// ElicitationHandlers is a client's ability to put an elicitation in front of the
-// user. The two modes are two independent capabilities, so they are two fields,
-// and each advertises itself. Both arrive through one method, so a mode with no
-// handler is refused with invalid-params: the method was advertised, the mode
-// inside it was not.
-//
-// A handler receives the request and its Value, already asserted to the mode
-// that chose the handler.
+// ElicitationHandlers renders the modes advertised by a client. Each handler
+// receives its request and the corresponding typed mode. The client refuses
+// every unadvertised mode with invalid params before invoking a handler.
+// Identify the requesting agent and let users decline or cancel either mode.
 type ElicitationHandlers struct {
+	// Form lets users review and edit their answers before submission.
 	Form func(
 		ctx context.Context,
 		conn *ClientConn,
@@ -24,9 +21,9 @@ type ElicitationHandlers struct {
 		mode *ElicitationFormMode,
 	) (*CreateElicitationResponse, error)
 
-	// Returning accept from URL consents to start the out-of-band interaction
-	// and keeps its ID outstanding until the agent sends a completion; every
-	// other action releases the ID.
+	// URL shows the full URL and target host. Open it in a secure context only
+	// after explicit consent. Prefetching would contact the host before consent.
+	// Returning accept keeps its ID outstanding until completion or disconnect.
 	URL func(
 		ctx context.Context,
 		conn *ClientConn,
@@ -74,8 +71,9 @@ type CreateElicitationParams struct {
 	mode CreateElicitationRequestValue
 }
 
-// NewFormElicitation takes a private copy of the requested form. Each send
-// binds it to the session or inbound request that issued the operation.
+// NewFormElicitation takes a private copy of a form for non-sensitive input.
+// Each send binds it to the session or inbound request that issued it.
+// Use [NewURLElicitation] for credentials and other sensitive interactions.
 func NewFormElicitation(message string, schema ElicitationSchema) *CreateElicitationParams {
 	return &CreateElicitationParams{Message: message, mode: &ElicitationFormMode{RequestedSchema: deepCopy(schema)}}
 }
@@ -237,13 +235,6 @@ var (
 	elicitationURL = newElicitationMode(createElicitationRequestValueURLTag, "elicitation.url",
 		objectField(func(c *ElicitationCapabilities) *Opt[ElicitationURLCapabilities] { return &c.URL }))
 )
-
-// anyElicitationMode reports whether a client can render anything. The RFD is
-// explicit that a present elicitation object with no mode advertises no modes,
-// so it does not advertise the method either.
-func anyElicitationMode(client *ClientCapabilities) bool {
-	return elicitationForm.advertisedIn(client) || elicitationURL.advertisedIn(client)
-}
 
 func elicitationModeOf(value CreateElicitationRequestValue) (elicitationMode, bool) {
 	switch value.(type) {

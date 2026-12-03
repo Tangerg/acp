@@ -75,7 +75,7 @@ func TestEachCapabilityPermitsExactlyItsMethods(t *testing.T) {
 	}
 }
 
-func TestTheElicitationGatesFollowTheModes(t *testing.T) {
+func TestCompletionRequiresTheAdvertisedURLMode(t *testing.T) {
 	var silent, empty, formOnly, both Negotiated
 	empty.ClientCapabilities.Elicitation = OptValue(ElicitationCapabilities{})
 	formOnly.ClientCapabilities.Elicitation = OptValue(ElicitationCapabilities{
@@ -86,20 +86,16 @@ func TestTheElicitationGatesFollowTheModes(t *testing.T) {
 		URL:  OptValue(ElicitationURLCapabilities{}),
 	})
 	for name, test := range map[string]struct {
-		agreed           Negotiated
-		create, complete bool
+		agreed   Negotiated
+		complete bool
 	}{
-		// A present object advertising no mode advertises nothing: the RFD says it
-		// "advertises no supported modes, not form support".
-		"nothing":   {silent, false, false},
-		"no mode":   {empty, false, false},
-		"form only": {formOnly, true, false},
-		"both":      {both, true, true},
+		"nothing":   {silent, false},
+		"no mode":   {empty, false},
+		"form only": {formOnly, false},
+		"both":      {both, true},
 	} {
-		create := test.agreed.advertises(methodElicitationCreate)
-		complete := test.agreed.advertises(methodElicitationComplete)
-		if create != test.create || complete != test.complete {
-			t.Errorf("%s: create %t complete %t, want %t and %t", name, create, complete, test.create, test.complete)
+		if got := test.agreed.advertises(methodElicitationComplete); got != test.complete {
+			t.Errorf("%s: completion permitted = %t, want %t", name, got, test.complete)
 		}
 	}
 }

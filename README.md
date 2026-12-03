@@ -230,10 +230,10 @@ The SDK serves all 25 methods in the pinned schema:
   `terminal/*` methods
 - **Elicitation**: `elicitation/create` and `elicitation/complete`
 
-Elicitation is one feature rather than two methods. A client sets
-`ElicitationHandlers.Form`, `ElicitationHandlers.URL`, or both, and each field
-advertises the mode it serves; a mode with no handler is refused with
-invalid-params. An agent prepares a form with `NewFormElicitation(message, schema)`
+A client sets `ElicitationHandlers.Form`, `ElicitationHandlers.URL`, or both.
+Each handler advertises its mode by default. A request for any unadvertised
+mode receives invalid params (`-32602`), including when the client advertises
+zero modes. An agent prepares a form with `NewFormElicitation(message, schema)`
 or a URL with `NewURLElicitation(message, id, url)`. Passing it to
 `AgentSession.CreateElicitation` binds the session. Passing it to
 `AgentConn.CreateElicitation` binds the request being served.
@@ -244,6 +244,15 @@ email, URI, date and date-time formats. A pure Go ECMAScript engine owns pattern
 syntax and matching, with explicit parsing, compilation and execution budgets.
 Budget exhaustion and cancellation are reported as errors, distinct from an
 ordinary non-matching answer.
+
+Use forms for non-sensitive input. Credentials require an external flow. If
+URL mode is unavailable, use another safe flow or fail the operation. A URL
+handler must show the requesting agent, full URL and target host, and wait for
+explicit consent before opening it in a secure context. Prefetching is prohibited.
+When authentication is in use, the agent must bind the interaction to the
+verified user on that connection and verify that the same user completes it.
+Credentials obtained externally stay outside ACP messages and model context.
+[ACP v1 elicitation security](https://agentclientprotocol.com/protocol/v1/elicitation#url-security)
 
 For URL mode, `accept` is consent to start the out-of-band interaction; it does
 not say the page has finished. Decline, cancellation, and failure release the ID
