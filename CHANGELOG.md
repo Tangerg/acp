@@ -6,6 +6,9 @@ migration instructions.
 
 ## Unreleased
 
+- Generated ACP payloads reject malformed UTF-8 in object keys before encoding.
+  Distinct map entries and form fields retain their names on the wire.
+
 - Declined or unsent URL elicitations preserve earlier accepted IDs at the
   configured limit. A new acceptance evicts the oldest acceptance.
 

@@ -2,12 +2,37 @@ package acp_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/Tangerg/acp"
 )
+
+func TestFormPropertyNamesSurviveWireEncoding(t *testing.T) {
+	schema := acp.ElicitationSchema{
+		Type: acp.ElicitationSchemaTypeObject,
+		Properties: map[string]acp.ElicitationPropertySchema{
+			"field�": &acp.StringPropertySchema{},
+		},
+	}
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded acp.ElicitationSchema
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := decoded.Properties["field�"]; !ok {
+		t.Fatalf("lost the Unicode property in %s", encoded)
+	}
+	schema.Properties["field\xff"] = &acp.BooleanPropertySchema{}
+	if _, err := json.Marshal(schema); err == nil {
+		t.Fatal("two distinct property names collapsed to the same JSON key")
+	}
+}
 
 func TestAnInvalidFormSchemaNeverReachesThePeer(t *testing.T) {
 	var rendered atomic.Int32

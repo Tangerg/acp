@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"unicode/utf8"
 )
 
 // DecodeObject splits a JSON object into its properties without decoding their
@@ -111,6 +112,12 @@ func (w *ObjectWriter) Set(name string, v any) {
 // checking it again would parse every message twice.
 func (w *ObjectWriter) SetRaw(name string, raw []byte) {
 	if w.err != nil {
+		return
+	}
+	// encoding/json replaces malformed bytes with U+FFFD, which can silently
+	// merge two distinct caller-supplied property names on the wire.
+	if !utf8.ValidString(name) {
+		w.err = At(name, errors.New("object property name is not valid UTF-8"))
 		return
 	}
 	key, err := json.Marshal(name)

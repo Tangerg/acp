@@ -45,11 +45,7 @@ const (
 )
 
 func newCompiledForm(schema ElicitationSchema) (*compiledForm, error) {
-	compiled, err := schema.validationSchema()
-	if err != nil {
-		return nil, fmt.Errorf("acp: invalid elicitation schema: %w", err)
-	}
-	patterns, err := compileFormPatterns(schema, compiled)
+	compiled, patterns, err := schema.validationSchema()
 	if err != nil {
 		return nil, fmt.Errorf("acp: invalid elicitation schema: %w", err)
 	}
@@ -85,9 +81,6 @@ func (f *compiledForm) validateResponse(ctx context.Context, response *CreateEli
 		return nil
 	}
 	content, _ := action.Content.Get()
-	if content == nil {
-		content = map[string]ElicitationContentValue{}
-	}
 	return f.validate(ctx, content)
 }
 
@@ -107,11 +100,11 @@ func (f *compiledForm) validate(ctx context.Context, content map[string]Elicitat
 	options.Limits.Allocations = formPatternMaxAllocations
 	options.Limits.WallTime = formPatternTimeout
 	for _, pattern := range f.patterns {
-		value, present := content[pattern.property].(*ElicitationContentValueString)
+		value, present := instance[pattern.property].(string)
 		if !present {
 			continue
 		}
-		matched, matchErr := pattern.expression.Match(ctx, string(*value), options)
+		matched, matchErr := pattern.expression.Match(ctx, value, options)
 		if matchErr != nil {
 			return fmt.Errorf("acp: evaluating form pattern for %q: %w", pattern.property, matchErr)
 		}
@@ -136,8 +129,7 @@ const (
 	keywordAnyOf      = "anyOf"
 )
 
-func compileFormPatterns(schema ElicitationSchema, projection map[string]any) ([]formPattern, error) {
-	properties, _ := projection[keywordProperties].(map[string]any)
+func compileFormPattern(pattern string) (*ecmascript.JSONSchemaPattern, error) {
 	options := ecmascript.DefaultCompileOptions()
 	options.Parse.Limits = ecmascript.ParseLimits{
 		PatternBytes:     formPatternMaxBytes,
@@ -147,64 +139,50 @@ func compileFormPatterns(schema ElicitationSchema, projection map[string]any) ([
 		ASTNodes:         formPatternMaxNodes,
 	}
 	options.Limits.ProgramInstructions = formPatternMaxInstructions
-	var patterns []formPattern
-	for _, name := range slices.Sorted(maps.Keys(schema.Properties)) {
-		property, isString := schema.Properties[name].(*StringPropertySchema)
-		if !isString {
-			continue
-		}
-		pattern, present := property.Pattern.Get()
-		if !present {
-			continue
-		}
-		expression, err := ecmascript.CompileJSONSchemaPattern(pattern, options)
-		if err != nil {
-			return nil, fmt.Errorf("property %q pattern: %w", name, err)
-		}
-		patterns = append(patterns, formPattern{property: name, expression: expression})
-		object, _ := properties[name].(map[string]any)
-		delete(object, keywordPattern)
-	}
-	return patterns, nil
+	return ecmascript.CompileJSONSchemaPattern(pattern, options)
 }
 
-func (e ElicitationSchema) validationSchema() (map[string]any, error) {
+func (e ElicitationSchema) validationSchema() (map[string]any, []formPattern, error) {
 	data, err := json.Marshal(e)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var compiled map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if decodeErr := decoder.Decode(&compiled); decodeErr != nil {
-		return nil, decodeErr
+	compiled, err := decodeFormObject(data)
+	if err != nil {
+		return nil, nil, err
 	}
 	properties, ok := compiled[keywordProperties].(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("elicitation properties encoded as %T", compiled[keywordProperties])
+		return nil, nil, fmt.Errorf("elicitation properties encoded as %T", compiled[keywordProperties])
 	}
 
-	for name, property := range e.Properties {
-		switch property := property.(type) {
+	var patterns []formPattern
+	for _, name := range slices.Sorted(maps.Keys(e.Properties)) {
+		object, isObject := properties[name].(map[string]any)
+		if !isObject {
+			return nil, nil, fmt.Errorf("elicitation property %q encoded as %T", name, properties[name])
+		}
+		switch property := e.Properties[name].(type) {
 		case *ElicitationPropertySchemaOther:
-			// The catch-all exists to preserve a future grammar arm, not to let this
-			// version partially interpret that arm using whichever keywords happen
-			// to look familiar.
+			// A future arm may attach different meanings to familiar keywords.
 			properties[name] = true
 		case *MultiSelectPropertySchema:
 			if _, unknown := property.Items.(*MultiSelectItemsOther); unknown {
-				// Keep array and cardinality checks, but do not guess the value
-				// grammar of a future items arm.
-				compiledProperty, isObject := properties[name].(map[string]any)
-				if !isObject {
-					return nil, fmt.Errorf("elicitation property %q encoded as %T", name, properties[name])
+				object[keywordItems] = true
+			}
+		case *StringPropertySchema:
+			if pattern, present := object[keywordPattern].(string); present {
+				expression, compileErr := compileFormPattern(pattern)
+				if compileErr != nil {
+					return nil, nil, fmt.Errorf("property %q pattern: %w", name, compileErr)
 				}
-				compiledProperty[keywordItems] = true
+				patterns = append(patterns, formPattern{property: name, expression: expression})
+				delete(object, keywordPattern)
 			}
 		}
 	}
 	normalizeFormSchema(compiled)
-	return compiled, nil
+	return compiled, patterns, nil
 }
 
 // Only this private projection is normalized; metadata and the wire model keep
@@ -253,10 +231,21 @@ func normalizeFormSchema(value any) {
 // would encode a typed nil pointer as JSON null, bypassing the generated union's
 // invariant that every selected arm contains a value. Decoding the result also
 // gives the validator ordinary JSON values instead of the wire union wrappers.
-func elicitationContentInstance(content map[string]ElicitationContentValue) (any, error) {
+func elicitationContentInstance(content map[string]ElicitationContentValue) (map[string]any, error) {
 	data, err := wire.MarshalMapFunc(content, marshalElicitationContentValue)
 	if err != nil {
 		return nil, err
 	}
-	return jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	return decodeFormObject(data)
+}
+
+// Schema constraints and answer values both need exact JSON numbers.
+func decodeFormObject(data []byte) (map[string]any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var object map[string]any
+	if err := decoder.Decode(&object); err != nil {
+		return nil, err
+	}
+	return object, nil
 }
