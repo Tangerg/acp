@@ -39,7 +39,7 @@ func TestCancellingAPromptContextReturnsTheCallersError(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		failed := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(ctx, &acp.PromptParams{})
+			_, err := promptAndWait(ctx, session, &acp.PromptParams{})
 			failed <- err
 		}()
 
@@ -72,7 +72,7 @@ func TestAPromptDeadlineIsReportedAsADeadline(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 
-		_, err := session.Prompt(ctx, &acp.PromptParams{})
+		_, err := promptAndWait(ctx, session, &acp.PromptParams{})
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("Prompt returned %v, want context.DeadlineExceeded", err)
 		}
@@ -102,7 +102,7 @@ func TestSessionCancelTurnsAHandlerAbortIntoACancelledPrompt(t *testing.T) {
 				err      error
 			}, 1)
 			go func() {
-				response, err := session.Prompt(context.Background(), &acp.PromptParams{})
+				response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 				answered <- struct {
 					response *acp.PromptResponse
 					err      error
@@ -175,7 +175,7 @@ func TestCancellingATurnAnswersPendingPermissionRequests(t *testing.T) {
 		session := connectAndOpen(t, client, agent)
 		prompted := make(chan *acp.PromptResponse, 1)
 		go func() {
-			response, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			if err != nil {
 				t.Errorf("Prompt: %v", err)
 				prompted <- nil
@@ -253,7 +253,7 @@ func TestALateUserDecisionIsDropped(t *testing.T) {
 
 		session := connectAndOpen(t, client, agent)
 		go func() {
-			if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+			if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 				t.Errorf("Prompt: %v", err)
 			}
 		}()
@@ -316,7 +316,7 @@ func TestCancellingOneTurnLeavesAnotherAlone(t *testing.T) {
 
 		results := make(chan acp.StopReason, 1)
 		go func() {
-			response, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			if err != nil {
 				t.Errorf("Prompt: %v", err)
 				results <- ""
@@ -359,7 +359,7 @@ func TestClosingReleasesEveryWaiterWithOneAnswer(t *testing.T) {
 
 		failed := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			failed <- err
 		}()
 		synctest.Wait()
@@ -381,8 +381,70 @@ func TestClosingReleasesEveryWaiterWithOneAnswer(t *testing.T) {
 		if err := conn.Close(); err != nil {
 			t.Fatalf("the second Close reported %v", err)
 		}
-		if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); !errors.Is(err, acp.ErrConnectionClosed) {
+		if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); !errors.Is(err, acp.ErrConnectionClosed) {
 			t.Fatalf("a call on a closed connection returned %v, want ErrConnectionClosed", err)
 		}
 	})
+}
+
+// An agent that keeps work alive when its editor goes away must tell that from
+// the user cancelling the turn, so the handler's context names why it ended.
+func TestPromptHandlerContextSaysWhyTheTurnEnded(t *testing.T) {
+	cases := map[string]struct {
+		end  func(session *acp.ClientSession, stopWaiting context.CancelFunc) error
+		want error
+	}{
+		"session/cancel": {
+			end: func(session *acp.ClientSession, _ context.CancelFunc) error {
+				return session.Cancel(context.Background(), nil)
+			},
+			want: acp.ErrTurnCancelled,
+		},
+		"$/cancel_request": {
+			end: func(_ *acp.ClientSession, stopWaiting context.CancelFunc) error {
+				stopWaiting()
+				return nil
+			},
+			want: acp.ErrRequestCancelled,
+		},
+		"connection lost": {
+			end: func(session *acp.ClientSession, _ context.CancelFunc) error {
+				return session.Conn().Close()
+			},
+			want: acp.ErrConnectionClosed,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				cause := make(chan error, 1)
+				agent := testAgent(t, func(ctx context.Context, _ *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
+					<-ctx.Done()
+					cause <- context.Cause(ctx)
+					return nil, ctx.Err()
+				})
+				session := connectAndOpen(t, testClient(t), agent)
+				turn, err := session.Prompt(context.Background(), &acp.PromptParams{})
+				if err != nil {
+					t.Fatalf("Prompt: %v", err)
+				}
+				waiting, stopWaiting := context.WithCancel(context.Background())
+				defer stopWaiting()
+				waited := make(chan struct{})
+				go func() {
+					_, _ = turn.Wait(waiting)
+					close(waited)
+				}()
+				synctest.Wait()
+
+				if err := tc.end(session, stopWaiting); err != nil {
+					t.Fatalf("ending the turn: %v", err)
+				}
+				if got := <-cause; !errors.Is(got, tc.want) {
+					t.Fatalf("handler context cause = %v, want %v", got, tc.want)
+				}
+				<-waited
+			})
+		})
+	}
 }

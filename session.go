@@ -28,19 +28,19 @@ func (s *ClientSession) ID() SessionID { return s.id }
 
 func (s *ClientSession) Conn() *ClientConn { return s.conn }
 
-// Prompt runs one turn and blocks until it ends. While it is outstanding the
-// agent streams session/update notifications and may call back into this client.
+// Prompt starts one turn and returns once its prompt is on the wire, so a
+// [ClientSession.Cancel] issued after it returns cancels this turn. While the
+// turn runs the agent streams session/update notifications and may call back
+// into this client. [PromptTurn.Wait] returns the agent's answer.
 //
-// Cancelling ctx stops this call waiting and cancels the JSON-RPC request; it
-// does not end the turn, which outlives the call until the agent answers.
-// [ClientSession.Cancel] ends a turn. A prompt started while a cancellation of
+// ctx bounds only sending the prompt. A prompt started while a cancellation of
 // the same session is still being written waits for it to finish.
-func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*PromptResponse, error) {
+func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*PromptTurn, error) {
 	turn, err := s.conn.turns.begin(ctx, s.id)
 	if err != nil {
 		return nil, err
 	}
-	// The response observer ends the turn even after this caller has left, and
+	// The response observer ends the turn even after every waiter has left, and
 	// losing the connection without an answer ends it too.
 	call, err := s.conn.sendStandard(ctx, methodSessionPrompt, params.bind(s.id),
 		func(*jsonrpc.Response) error {
@@ -52,7 +52,49 @@ func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*Prom
 		turn.complete()
 		return nil, err
 	}
-	return awaitFor[PromptResponse](ctx, s.conn.link, call)
+	return &PromptTurn{link: s.conn.link, call: call, waiting: make(chan struct{}, 1)}, nil
+}
+
+// A PromptTurn is a sent prompt whose turn the agent has not necessarily
+// answered yet.
+type PromptTurn struct {
+	link *link
+	call outboundCall
+	// waiting admits one waiter at a time, so the answer is received once and
+	// kept for every later Wait.
+	waiting  chan struct{}
+	answered bool
+	response *PromptResponse
+	err      error
+}
+
+// Wait returns the agent's answer to the prompt. Cancelling ctx stops this call
+// waiting and cancels the JSON-RPC request; it does not end the turn, which
+// outlives the call until the agent answers, and a later Wait can still receive
+// that answer. [ClientSession.Cancel] ends a turn.
+func (t *PromptTurn) Wait(ctx context.Context) (*PromptResponse, error) {
+	select {
+	case t.waiting <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-t.waiting }()
+	if t.answered {
+		return t.response, t.err
+	}
+	response := new(PromptResponse)
+	raw, err := t.link.await(ctx, t.call)
+	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return nil, err
+	}
+	if err == nil {
+		err = decodeResponse(raw, response)
+	}
+	if err != nil {
+		response = nil
+	}
+	t.answered, t.response, t.err = true, response, err
+	return response, err
 }
 
 // Cancel ends the current turn. The agent must still answer the outstanding

@@ -100,7 +100,7 @@ func TestClientBindsItsUpdateHandlerAtConstruction(t *testing.T) {
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, err
 	})
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(t.Context(), nil); err != nil {
+	if _, err := promptAndWait(t.Context(), session, nil); err != nil {
 		t.Fatal(err)
 	}
 	select {

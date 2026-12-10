@@ -120,9 +120,13 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
-	answer, err := session.Prompt(context.WithoutCancel(ctx), &acp.PromptParams{
+	turn, err := session.Prompt(context.WithoutCancel(ctx), &acp.PromptParams{
 		Prompt: []acp.ContentBlock{&acp.TextContent{Text: *prompt}},
 	})
+	if err != nil {
+		return err
+	}
+	answer, err := turn.Wait(context.WithoutCancel(ctx))
 	if err != nil {
 		return err
 	}

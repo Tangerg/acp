@@ -73,12 +73,21 @@ if err != nil {
 	return err
 }
 
-answer, err := session.Prompt(ctx, &acp.PromptParams{
+turn, err := session.Prompt(ctx, &acp.PromptParams{
 	Prompt: []acp.ContentBlock{
 		&acp.TextContent{Text: "add a test for the parser"},
 	},
 })
+if err != nil {
+	return err
+}
+answer, err := turn.Wait(ctx)
 ```
+
+`Prompt` returns once the prompt is on the wire, so a `session.Cancel` issued
+after it names that turn. The agent's prompt handler sees why its context ended
+through `context.Cause`: `acp.ErrTurnCancelled`, `acp.ErrSessionClosed`,
+`acp.ErrRequestCancelled` or `acp.ErrConnectionClosed`.
 
 If `NewSession` returns `acp.ErrAuthRequired`, choose one of the authentication
 methods from `conn.Negotiated().AuthMethods`, authenticate, and retry. An
@@ -272,7 +281,7 @@ The module is pre-1.0, so its Go API may change. Its protocol target is fixed:
 | --- | --- |
 | Protocol version | 1 |
 | Schema release | [Pinned stable release](./schema/provenance.json) |
-| Module version | `v0.5.0` |
+| Module version | `v0.6.0` |
 | Minimum Go version | Declared in [go.mod](./go.mod) |
 
 The [published

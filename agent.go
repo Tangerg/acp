@@ -31,7 +31,12 @@ type AgentConfig struct {
 	AuthMethods []AuthMethod
 
 	NewSession func(ctx context.Context, conn *AgentConn, request *NewSessionRequest) (*NewSessionResponse, error)
-	Prompt     func(ctx context.Context, session *AgentSession, request *PromptRequest) (*PromptResponse, error)
+
+	// Prompt runs one turn. Its context ends with a cause: [ErrTurnCancelled]
+	// for session/cancel, [ErrSessionClosed] for session/close,
+	// [ErrRequestCancelled] for $/cancel_request and [ErrConnectionClosed] when
+	// the connection ends.
+	Prompt func(ctx context.Context, session *AgentSession, request *PromptRequest) (*PromptResponse, error)
 
 	// Cancel is told that the client cancelled a session's turn. The connection
 	// has already cancelled the turn's context and answers the prompt with the
@@ -317,7 +322,7 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 // The close applies to the turn preceding it on the wire. By the time the
 // application's close handler runs, another prompt may already own the session.
 func (c *AgentConn) registerCloseSession(_ *inboundRequest, request *CloseSessionRequest) registration {
-	c.turns.cancel(request.SessionID)
+	c.turns.cancel(request.SessionID, ErrSessionClosed)
 	return registration{}
 }
 
@@ -389,7 +394,7 @@ func serveCancel(
 	handler func(context.Context, *AgentSession, *CancelNotification),
 ) func(context.Context, *AgentConn, *CancelNotification) {
 	return func(ctx context.Context, c *AgentConn, notification *CancelNotification) {
-		c.turns.cancel(notification.SessionID)
+		c.turns.cancel(notification.SessionID, ErrTurnCancelled)
 		if handler != nil {
 			handler(ctx, c.session(notification.SessionID), notification)
 		}

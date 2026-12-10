@@ -115,3 +115,12 @@ func connectAndOpen(t *testing.T, client *acp.Client, agent *acp.Agent) *acp.Cli
 	}
 	return session
 }
+
+// promptAndWait runs one turn to its answer under a single context.
+func promptAndWait(ctx context.Context, session *acp.ClientSession, params *acp.PromptParams) (*acp.PromptResponse, error) {
+	turn, err := session.Prompt(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	return turn.Wait(ctx)
+}

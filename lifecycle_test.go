@@ -158,7 +158,7 @@ func TestAnAlreadyCancelledCallDoesNotEndTheConnection(t *testing.T) {
 	) {
 		t.Fatalf("Call returned %v, want context.Canceled", err)
 	}
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("the next turn failed after a call that never reached the transport: %v", err)
 	}
 }

@@ -18,7 +18,7 @@ type lifetime struct {
 	// ctx is the connection's lifetime, which outlives every context passed to
 	// it: a five-second handshake timeout is not a five-second connection.
 	ctx    context.Context //nolint:containedctx // the connection's lifetime, not a call's.
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 
 	endOnce   sync.Once
 	released  chan struct{}
@@ -49,7 +49,7 @@ func (l *lifetime) detached() (context.Context, context.CancelFunc) {
 }
 
 func newLifetime() *lifetime {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	return &lifetime{
 		ctx:       ctx,
 		cancel:    cancel,
@@ -71,7 +71,7 @@ func (l *lifetime) endReading(cause error, release func() error) bool {
 		if errors.Is(cause, io.EOF) || errors.Is(cause, ErrConnectionClosed) {
 			cause = nil
 		}
-		l.cancel()
+		l.cancel(connectionEnded(cause))
 		l.releaseErr = release()
 		l.terminal = cause
 		if l.terminal == nil {
@@ -149,8 +149,14 @@ func (l *lifetime) wait() error {
 // after the transport is already closed.
 func (l *lifetime) failure() error {
 	<-l.released
-	if l.terminal != nil {
-		return fmt.Errorf("%w: %w", ErrConnectionClosed, l.terminal)
+	return connectionEnded(l.terminal)
+}
+
+// connectionEnded is also the cause every handler context ends with when its
+// connection does, so a handler can tell that from its peer's cancellation.
+func connectionEnded(cause error) error {
+	if cause == nil {
+		return ErrConnectionClosed
 	}
-	return ErrConnectionClosed
+	return fmt.Errorf("%w: %w", ErrConnectionClosed, cause)
 }

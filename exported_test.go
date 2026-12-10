@@ -47,6 +47,7 @@ var handWritten = map[string]string{
 	// The conversation, seen from each side. The schema has a session identifier;
 	// a handle that binds it is this package's.
 	"ClientSession":  "session.go — one conversation as the client sees it: it drives turns",
+	"PromptTurn":     "session.go — a sent prompt, so a cancellation can follow it before its answer arrives",
 	"AgentSession":   "session.go — the same conversation as the agent sees it: a different set of operations",
 	"TerminalHandle": "terminal.go — one terminal, binding both identifiers its five methods need",
 	"TerminalHandlers": "client.go — the terminal capability's complete handler set, which is all five " +
@@ -83,6 +84,8 @@ var handWritten = map[string]string{
 	"ErrResourceNotFound": "error.go — a peer's -32002, which closing a session and reading a file branch on",
 	"ErrConnectionClosed": "error.go — a local state rather than a wire error: nobody sent it",
 	"ErrPromptInProgress": "session.go — one prompt at a time per session, because session/cancel names no turn",
+	"ErrTurnCancelled":    "error.go — why a prompt handler's context ended: the client cancelled its turn",
+	"ErrSessionClosed":    "error.go — why a prompt handler's context ended: the client closed its session",
 	"ErrTerminalReleased": "terminal.go — a released terminal identifier is the client's to reuse, so the handle is spent",
 	"ErrLimitExceeded":    "limits.go — a configured bound was reached, which callers branch on for backpressure",
 	"ErrNotAdvertised":    "error.go — a local refusal of what the peer never advertised, distinct from any peer error",

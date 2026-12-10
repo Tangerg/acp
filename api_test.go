@@ -207,7 +207,7 @@ func TestExtensionNotifications(t *testing.T) {
 
 	session := connectAndOpen(t, client, agent)
 	ctx := context.Background()
-	if _, err := session.Prompt(ctx, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(ctx, session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if heard := <-clientHeard; heard != "_vendor.example/ping" {
@@ -241,7 +241,7 @@ func TestAnExtensionWithNoFallbackIsNotFound(t *testing.T) {
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 	session := connectAndOpen(t, testClient(t), agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 

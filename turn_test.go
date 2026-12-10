@@ -51,7 +51,7 @@ func TestPermissionRequestsDuringSessionCancellation(t *testing.T) {
 				prompted := make(chan error, 1)
 				var prompt *jsonrpc.Request
 				if active {
-					go func() { _, err := session.Prompt(ctx, nil); prompted <- err }()
+					go func() { _, err := promptAndWait(ctx, session, nil); prompted <- err }()
 					prompt = expectCall(ctx, t, peer, "session/prompt")
 				}
 				permission := func(id int64, wantDialog bool) {
@@ -201,7 +201,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		abandoned, giveUp := context.WithCancel(context.Background())
 		failed := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(abandoned, &acp.PromptParams{})
+			_, err := promptAndWait(abandoned, session, &acp.PromptParams{})
 			failed <- err
 		}()
 		prompt := expectCall(ctx, t, stream, "session/prompt")
@@ -214,7 +214,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		expectNotification(ctx, t, stream, "$/cancel_request")
 
 		// The turn is still the agent's to finish, so the session is not free.
-		if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); !errors.Is(
+		if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); !errors.Is(
 			err, acp.ErrPromptInProgress,
 		) {
 			t.Fatalf("a second prompt returned %v, want ErrPromptInProgress: the first turn is still "+
@@ -230,7 +230,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 			t.Fatalf("Cancel: %v", err)
 		}
 		synctest.Wait()
-		if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); !errors.Is(
+		if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); !errors.Is(
 			err, acp.ErrPromptInProgress,
 		) {
 			t.Fatalf("a prompt was accepted after Cancel and before the agent answered: %v", err)
@@ -245,7 +245,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		// cancelled turn's state were still standing.
 		next := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			next <- err
 		}()
 		second := expectCall(ctx, t, stream, "session/prompt")
@@ -299,7 +299,7 @@ func TestSessionCancellationCannotOvertakeItsPromptWrite(t *testing.T) {
 		})
 		session := openSession(ctx, t, conn, peer)
 		prompted := make(chan error, 1)
-		go func() { _, err := session.Prompt(ctx, nil); prompted <- err }()
+		go func() { _, err := promptAndWait(ctx, session, nil); prompted <- err }()
 		<-entered
 		deadline, stop := context.WithTimeout(ctx, time.Second)
 		defer stop()
@@ -428,7 +428,7 @@ func TestCancellationWaitsForAClaimedPermissionAnswerToReachTheWire(t *testing.T
 
 		prompted := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			prompted <- err
 		}()
 		prompt := expectCall(ctx, t, stream, "session/prompt")
@@ -491,7 +491,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 
 		prompted := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			prompted <- err
 		}()
 		first := expectCall(ctx, t, stream, "session/prompt")
@@ -513,7 +513,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 		// ahead of it, where the agent would apply that cancellation to this turn.
 		waited, giveUp := context.WithTimeout(context.Background(), time.Second)
 		defer giveUp()
-		if _, err := session.Prompt(waited, &acp.PromptParams{}); !errors.Is(err, context.DeadlineExceeded) {
+		if _, err := promptAndWait(waited, session, &acp.PromptParams{}); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("a prompt did not wait out the unsent cancellation of the previous turn: %v", err)
 		}
 
@@ -525,7 +525,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 
 		next := make(chan error, 1)
 		go func() {
-			_, err := session.Prompt(context.Background(), &acp.PromptParams{})
+			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 			next <- err
 		}()
 		second := expectCall(ctx, t, stream, "session/prompt")

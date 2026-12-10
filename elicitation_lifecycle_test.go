@@ -55,7 +55,7 @@ func TestAURLElicitationIsFinishedByItsCompletion(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -131,7 +131,7 @@ func TestOnlyAnAcceptedURLElicitationBecomesOutstanding(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	for i, err := range createErrors {
@@ -210,7 +210,7 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 

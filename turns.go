@@ -166,27 +166,27 @@ func (c clientCancellation) finish() {
 }
 
 // agentTurns indexes uncommitted prompts. A present entry holds the handler's
-// cancel function until session/cancel claims it. A nil entry keeps the session
-// occupied until that handler commits a cancelled result.
+// cancel function until session/cancel or session/close claims it. A nil entry
+// keeps the session occupied until that handler commits a cancelled result.
 type agentTurns struct {
 	mu       sync.Mutex
-	sessions map[SessionID]context.CancelFunc
+	sessions map[SessionID]context.CancelCauseFunc
 }
 
-func (t *agentTurns) claim(session SessionID, cancel context.CancelFunc) bool {
+func (t *agentTurns) claim(session SessionID, cancel context.CancelCauseFunc) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if _, running := t.sessions[session]; running {
 		return false
 	}
 	if t.sessions == nil {
-		t.sessions = make(map[SessionID]context.CancelFunc)
+		t.sessions = make(map[SessionID]context.CancelCauseFunc)
 	}
 	t.sessions[session] = cancel
 	return true
 }
 
-func (t *agentTurns) cancel(session SessionID) {
+func (t *agentTurns) cancel(session SessionID, cause error) {
 	t.mu.Lock()
 	cancel := t.sessions[session]
 	if cancel != nil {
@@ -194,7 +194,7 @@ func (t *agentTurns) cancel(session SessionID) {
 	}
 	t.mu.Unlock()
 	if cancel != nil {
-		cancel()
+		cancel(cause)
 	}
 }
 

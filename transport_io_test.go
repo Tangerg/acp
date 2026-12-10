@@ -88,7 +88,7 @@ func TestATurnOverNewlineDelimitedJSON(t *testing.T) {
 	}
 
 	const awkward = "a line\nand \"another\", with a tab\there"
-	response, err := session.Prompt(ctx, &acp.PromptParams{
+	response, err := promptAndWait(ctx, session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{&acp.TextContent{Text: awkward}},
 	})
 	if err != nil {

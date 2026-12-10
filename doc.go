@@ -24,9 +24,10 @@
 //		Cwd:        "/work",
 //		McpServers: []acp.McpServer{},
 //	})
-//	answer, err := session.Prompt(ctx, &acp.PromptParams{
+//	turn, err := session.Prompt(ctx, &acp.PromptParams{
 //		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "add a test for the parser"}},
 //	})
+//	answer, err := turn.Wait(ctx)
 //
 // # Building an agent
 //

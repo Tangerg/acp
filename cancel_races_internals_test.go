@@ -35,7 +35,7 @@ func TestACancellationBeforeTheHandlerStartsIsNotLost(t *testing.T) {
 	}
 	conn.side.register(call)
 
-	conn.turns.cancel(session)
+	conn.turns.cancel(session, ErrTurnCancelled)
 	select {
 	case <-call.ctx.Done():
 	default:

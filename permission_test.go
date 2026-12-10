@@ -39,7 +39,7 @@ func TestPermissionResponseMustSelectAnOfferedOption(t *testing.T) {
 				return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 			})
 			session := connectAndOpen(t, client, agent)
-			if _, err := session.Prompt(t.Context(), nil); err != nil {
+			if _, err := promptAndWait(t.Context(), session, nil); err != nil {
 				t.Fatal(err)
 			}
 			var failure *acp.Error
@@ -75,7 +75,7 @@ func TestPermissionOptionsRejectDuplicateIdentitiesBeforeDelivery(t *testing.T) 
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(t.Context(), nil); err != nil {
+	if _, err := promptAndWait(t.Context(), session, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-result; err == nil || !strings.Contains(err.Error(), "offered more than once") {

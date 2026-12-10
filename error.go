@@ -80,7 +80,8 @@ var (
 
 	// ErrRequestCancelled matches a peer's -32800. Receiving it does not prove
 	// that anybody cancelled anything: the schema lets a peer abort for resource
-	// constraints or shutdown too.
+	// constraints or shutdown too. It is also the cause of a handler's context
+	// once the peer sends $/cancel_request for that request.
 	ErrRequestCancelled error = codeSentinelError(ErrorCodeRequestCancelled)
 
 	// ErrResourceNotFound matches a peer's -32002, which the protocol gives a
@@ -94,6 +95,16 @@ var (
 // When the connection ended because of a failure, the error wraps that cause as
 // well; [ClientConn.Wait] reports the cause alone.
 var ErrConnectionClosed = errors.New("acp: connection is closed")
+
+// ErrTurnCancelled is the cause of a prompt handler's context once the client
+// sends session/cancel for its session. A handler that must tell the user's
+// cancellation from a lost connection reads it with [context.Cause]; a lost
+// connection is [ErrConnectionClosed].
+var ErrTurnCancelled = errors.New("acp: the client cancelled the turn")
+
+// ErrSessionClosed is the cause of a prompt handler's context once the client
+// closes its session with session/close.
+var ErrSessionClosed = errors.New("acp: the client closed the session")
 
 // ErrNotAdvertised refuses, before anything is sent, an operation or a value the
 // peer did not advertise a capability for. It is local: no peer sent it.

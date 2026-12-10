@@ -76,7 +76,7 @@ func TestNotesNeverWriteUnreadContents(t *testing.T) {
 			conn, closeConnection := connectExampleAgent(t, config)
 			defer closeConnection()
 			session := newExampleSession(t, conn, t.TempDir())
-			_, err := session.Prompt(t.Context(), &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: "new note"}}})
+			err := promptAndWait(t.Context(), session, &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: "new note"}}})
 			if name == "read-error" && err == nil {
 				t.Fatal("reading failed but the prompt reported success")
 			}
@@ -100,7 +100,7 @@ func TestNotesCreateOnlyOnConfirmedAbsence(t *testing.T) {
 	})
 	defer closeConnection()
 	session := newExampleSession(t, conn, t.TempDir())
-	if _, err := session.Prompt(t.Context(), &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: "first note"}}}); err != nil {
+	if err := promptAndWait(t.Context(), session, &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: "first note"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if content != "- first note\n" {
@@ -142,7 +142,7 @@ func TestConcurrentConversationsPreserveBothNotes(t *testing.T) {
 		for index, session := range []*acp.ClientSession{first, second} {
 			go func() {
 				text := []string{"note-a", "note-b"}[index]
-				_, err := session.Prompt(t.Context(), &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: text}}})
+				err := promptAndWait(t.Context(), session, &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: text}}})
 				results <- err
 			}()
 		}
@@ -189,7 +189,7 @@ func TestToolCallIDsAreUniqueAcrossTurns(t *testing.T) {
 	defer closeConnection()
 	session := newExampleSession(t, conn, t.TempDir())
 	for range 2 {
-		if _, err := session.Prompt(t.Context(), &acp.PromptParams{}); err != nil {
+		if err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -207,4 +207,13 @@ func TestPromptTextPreservesResourceLinks(t *testing.T) {
 	if got := promptText(request); got != "Refer to design (file:///work/design.md) before editing." {
 		t.Fatalf("resource link lost its meaning: %q", got)
 	}
+}
+
+func promptAndWait(ctx context.Context, session *acp.ClientSession, params *acp.PromptParams) error {
+	turn, err := session.Prompt(ctx, params)
+	if err != nil {
+		return err
+	}
+	_, err = turn.Wait(ctx)
+	return err
 }

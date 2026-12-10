@@ -4,6 +4,25 @@ This file records caller-visible changes, newest first. The module is pre-1.0, s
 a minor release may change its public API. Each released entry will include
 migration instructions.
 
+## v0.6.0 — 2026-12-10
+
+- `ClientSession.Prompt` returns a `*PromptTurn` once the prompt is on the
+  wire, and `PromptTurn.Wait` returns the agent's answer. A `Cancel` issued
+  after `Prompt` returns now always names that turn, so a client no longer has
+  to watch its transport to learn when a cancellation can follow the prompt.
+  Replace `answer, err := session.Prompt(ctx, params)` with
+  `turn, err := session.Prompt(ctx, params)` followed by
+  `answer, err := turn.Wait(ctx)`. Cancelling the context passed to `Wait`
+  still cancels the request but not the turn, and a later `Wait` still receives
+  the answer.
+
+- A prompt handler's context now ends with a cause that says why:
+  `ErrTurnCancelled` for session/cancel, `ErrSessionClosed` for session/close,
+  `ErrRequestCancelled` for `$/cancel_request` and `ErrConnectionClosed` when
+  the connection ends. Read it with `context.Cause`. An agent that kept a turn
+  alive across a lost connection by wrapping its transport can drop the wrapper
+  and branch on the cause instead.
+
 ## v0.5.0 — 2026-12-03
 
 - An accepted form can omit `content` or send `null` even when the form lists

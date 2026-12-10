@@ -201,9 +201,13 @@ func promptTurn(text string) func(context.Context, *acp.ClientConn, *observation
 		if err != nil {
 			return err
 		}
-		response, err := session.Prompt(ctx, &acp.PromptParams{
+		turn, err := session.Prompt(ctx, &acp.PromptParams{
 			Prompt: []acp.ContentBlock{&acp.TextContent{Text: text}},
 		})
+		if err != nil {
+			return err
+		}
+		response, err := turn.Wait(ctx)
 		if err != nil {
 			return err
 		}
@@ -220,13 +224,17 @@ func playCancel(ctx context.Context, conn *acp.ClientConn, seen *observations) e
 		return err
 	}
 
+	turn, err := session.Prompt(ctx, &acp.PromptParams{
+		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "cancel"}},
+	})
+	if err != nil {
+		return err
+	}
 	prompted := make(chan error, 1)
 	var response *acp.PromptResponse
 	go func() {
 		var promptErr error
-		response, promptErr = session.Prompt(ctx, &acp.PromptParams{
-			Prompt: []acp.ContentBlock{&acp.TextContent{Text: "cancel"}},
-		})
+		response, promptErr = turn.Wait(ctx)
 		prompted <- promptErr
 	}()
 

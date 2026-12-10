@@ -63,7 +63,7 @@ func TestCancelledTerminalCreationReleasesLateSuccess(t *testing.T) {
 		})
 		session := connectAndOpen(t, client, agent)
 		promptDone := make(chan error, 1)
-		go func() { _, err := session.Prompt(t.Context(), nil); promptDone <- err }()
+		go func() { _, err := promptAndWait(t.Context(), session, nil); promptDone <- err }()
 		<-created
 		(<-cancelCreate)()
 		if err := <-callReturned; !errors.Is(err, context.Canceled) {

@@ -145,9 +145,13 @@ func Example() {
 		panic(err)
 	}
 
-	answer, err := session.Prompt(ctx, &acp.PromptParams{
+	turn, err := session.Prompt(ctx, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "tidy up the README"}},
 	})
+	if err != nil {
+		panic(err)
+	}
+	answer, err := turn.Wait(ctx)
 	if err != nil {
 		panic(err)
 	}
@@ -165,7 +169,6 @@ func Example() {
 // owes an answer, and the protocol says what it is.
 func ExampleClientSession_Cancel() {
 	ctx := context.Background()
-	started := make(chan struct{})
 
 	agent, err := acp.NewAgent(&acp.AgentConfig{
 		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
@@ -177,15 +180,18 @@ func ExampleClientSession_Cancel() {
 			session *acp.AgentSession,
 			_ *acp.PromptRequest,
 		) (*acp.PromptResponse, error) {
-			close(started)
 			<-ctx.Done()
+			reason := "the connection ended"
+			if errors.Is(context.Cause(ctx), acp.ErrTurnCancelled) {
+				reason = "the user cancelled"
+			}
 
 			// The turn is over, but the client is still waiting for its answer and
 			// still accepting updates until it arrives. This context is cancelled, so
 			// a last word needs one that is not.
 			if err := session.Update(context.WithoutCancel(ctx), &acp.SessionUpdateParams{
 				Update: &acp.AgentMessageChunk{
-					Content: &acp.TextContent{Text: "stopping"},
+					Content: &acp.TextContent{Text: "stopping: " + reason},
 				},
 			}); err != nil {
 				return nil, err
@@ -231,26 +237,25 @@ func ExampleClientSession_Cancel() {
 		panic(err)
 	}
 
-	answered := make(chan acp.StopReason, 1)
-	go func() {
-		answer, failed := session.Prompt(ctx, &acp.PromptParams{
-			Prompt: []acp.ContentBlock{&acp.TextContent{Text: "rewrite everything"}},
-		})
-		if failed != nil {
-			panic(failed)
-		}
-		answered <- answer.StopReason
-	}()
-
-	// There is nothing to cancel until the turn exists.
-	<-started
+	turn, err := session.Prompt(ctx, &acp.PromptParams{
+		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "rewrite everything"}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	// Prompt returned, so the prompt is on the wire and this cancellation names
+	// its turn.
 	if err = session.Cancel(ctx, nil); err != nil {
 		panic(err)
 	}
-	fmt.Println("stop reason:", <-answered)
+	answer, err := turn.Wait(ctx)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("stop reason:", answer.StopReason)
 
 	// Output:
-	// agent: stopping
+	// agent: stopping: the user cancelled
 	// stop reason: cancelled
 }
 
@@ -433,9 +438,13 @@ func ExampleAgentSession_CreateTerminal() {
 	if err != nil {
 		panic(err)
 	}
-	if _, err = session.Prompt(ctx, &acp.PromptParams{
+	turn, err := session.Prompt(ctx, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "run the tests"}},
-	}); err != nil {
+	})
+	if err != nil {
+		panic(err)
+	}
+	if _, err = turn.Wait(ctx); err != nil {
 		panic(err)
 	}
 
@@ -657,9 +666,13 @@ func ExampleAgentSession_CreateElicitation() {
 	if err != nil {
 		panic(err)
 	}
-	if _, err := session.Prompt(ctx, &acp.PromptParams{
+	turn, err := session.Prompt(ctx, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "push my work"}},
-	}); err != nil {
+	})
+	if err != nil {
+		panic(err)
+	}
+	if _, err := turn.Wait(ctx); err != nil {
 		panic(err)
 	}
 
@@ -985,7 +998,11 @@ func ExampleTransport() {
 	if err != nil {
 		panic(err)
 	}
-	if _, err := session.Prompt(ctx, &acp.PromptParams{}); err != nil {
+	turn, err := session.Prompt(ctx, &acp.PromptParams{})
+	if err != nil {
+		panic(err)
+	}
+	if _, err := turn.Wait(ctx); err != nil {
 		panic(err)
 	}
 	if err := conn.Close(); err != nil {

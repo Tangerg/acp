@@ -59,7 +59,7 @@ func TestTheFilesystemOperations(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -173,7 +173,7 @@ func TestTheTerminalOperations(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -335,7 +335,7 @@ func TestAReleasedTerminalHandleRefusesEverything(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -407,7 +407,7 @@ func TestATerminalReleaseCanRetryWhenNothingWasSent(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if err := <-retried; err != nil {
@@ -474,7 +474,7 @@ func TestAnEmptyIdentifierIsAcceptedBecauseTheSchemaDeclaresNoMinimum(t *testing
 	if session.ID() != "" {
 		t.Fatalf("the session identifier came back as %q", session.ID())
 	}
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if err := <-created; err != nil {
@@ -518,7 +518,7 @@ func TestARelativePathIsRefusedBeforeItIsSent(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if relative == nil {

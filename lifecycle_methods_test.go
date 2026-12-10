@@ -291,7 +291,7 @@ func TestClosingASessionCancelsItsTurn(t *testing.T) {
 	prompted := make(chan *acp.PromptResponse, 1)
 	failed := make(chan error, 1)
 	go func() {
-		response, err := session.Prompt(context.Background(), &acp.PromptParams{})
+		response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 		if err != nil {
 			failed <- err
 			return

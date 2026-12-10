@@ -123,7 +123,7 @@ func TestATurnEndToEnd(t *testing.T) {
 		t.Fatalf("session id = %q / %q", created.SessionID, session.ID())
 	}
 
-	response, err := session.Prompt(ctx, &acp.PromptParams{
+	response, err := promptAndWait(ctx, session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "do a thing"}},
 	})
 	if err != nil {
@@ -172,7 +172,7 @@ func TestAnUnadvertisedMethodIsRefused(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if !reached {
@@ -200,7 +200,7 @@ func TestParametersTheAgentNeverAdvertisedAreRefused(t *testing.T) {
 	session := connectAndOpen(t, testClient(t), agent)
 	ctx := context.Background()
 
-	_, err := session.Prompt(ctx, &acp.PromptParams{
+	_, err := promptAndWait(ctx, session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{
 			&acp.TextContent{Text: "look at this"},
 			&acp.ImageContent{Data: "iVBORw0KGgo=", MimeType: "image/png"},
@@ -254,7 +254,7 @@ func TestPromptContentTheAgentAdvertisedIsSent(t *testing.T) {
 	}
 
 	session := connectAndOpen(t, testClient(t), agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{
 			&acp.TextContent{Text: "look at this"},
 			&acp.ImageContent{Data: "iVBORw0KGgo=", MimeType: "image/png"},
@@ -293,7 +293,7 @@ func TestExtensionMethodsAndTheReservedSet(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -347,7 +347,7 @@ func TestReopenedHandlesShareTheSessionTurn(t *testing.T) {
 	}
 	firstTurn := make(chan error, 1)
 	go func() {
-		_, err := session.Prompt(context.Background(), &acp.PromptParams{})
+		_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
 		firstTurn <- err
 	}()
 
@@ -355,7 +355,7 @@ func TestReopenedHandlesShareTheSessionTurn(t *testing.T) {
 	// in flight, rather than a sleep long enough to hope it is.
 	<-inFlight
 
-	if _, err := resumed.Prompt(t.Context(), nil); !errors.Is(err, acp.ErrPromptInProgress) {
+	if _, err := promptAndWait(t.Context(), resumed, nil); !errors.Is(err, acp.ErrPromptInProgress) {
 		close(release)
 		t.Fatalf("the second prompt failed with %v, want ErrPromptInProgress", err)
 	}
@@ -367,7 +367,7 @@ func TestReopenedHandlesShareTheSessionTurn(t *testing.T) {
 
 	// And the rule is per turn, not per session for ever: once the first turn has
 	// ended the next prompt is allowed.
-	if _, err := resumed.Prompt(t.Context(), nil); err != nil {
+	if _, err := promptAndWait(t.Context(), resumed, nil); err != nil {
 		t.Fatalf("a prompt after the first turn ended failed: %v", err)
 	}
 }

@@ -29,7 +29,7 @@ type inboundRequest struct {
 	replyReady func(result any)
 
 	ctx     context.Context //nolint:containedctx // this record owns the inbound request's lifetime.
-	cancel  context.CancelFunc
+	cancel  context.CancelCauseFunc
 	settled chan struct{}
 	sending chan struct{}
 
@@ -59,7 +59,7 @@ func (r *requests) accept(ctx context.Context, request *jsonrpc.Request) (*inbou
 	if r.inflight >= r.limit {
 		return nil, limitError(errTooManyInflight, r.limit)
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancelCause(ctx)
 	call := &inboundRequest{
 		Request: *request, owner: r, ctx: ctx, cancel: cancel,
 		settled: make(chan struct{}), sending: make(chan struct{}, 1),
@@ -71,7 +71,7 @@ func (r *requests) accept(ctx context.Context, request *jsonrpc.Request) (*inbou
 
 // finish marks the handler side done.
 func (r *inboundRequest) finish() {
-	r.cancel()
+	r.cancel(nil)
 	r.owner.mu.Lock()
 	defer r.owner.mu.Unlock()
 	r.handlerDone = true
@@ -81,7 +81,7 @@ func (r *inboundRequest) finish() {
 // settle marks the answer side done, after the response was written or the
 // connection ended.
 func (r *inboundRequest) settle() {
-	r.cancel()
+	r.cancel(nil)
 	r.owner.mu.Lock()
 	defer r.owner.mu.Unlock()
 	if r.owner.serving[r.ID] == r {
@@ -109,7 +109,7 @@ func (r *requests) cancel(id jsonrpc.ID) {
 	}
 	r.mu.Unlock()
 	if call != nil {
-		call.cancel()
+		call.cancel(ErrRequestCancelled)
 	}
 }
 

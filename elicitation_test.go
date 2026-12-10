@@ -202,7 +202,7 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -304,7 +304,7 @@ func TestARequestScopeRefusesAToolCall(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if withToolCall == nil || !strings.Contains(withToolCall.Error(), "ToolCallID") {
@@ -342,7 +342,7 @@ func TestARequestScopeOutsideAHandlerIsRefused(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, promptErr := session.Prompt(context.Background(), &acp.PromptParams{}); promptErr != nil {
+	if _, promptErr := promptAndWait(context.Background(), session, &acp.PromptParams{}); promptErr != nil {
 		t.Fatalf("Prompt: %v", promptErr)
 	}
 
@@ -387,7 +387,7 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, promptErr := session.Prompt(context.Background(), &acp.PromptParams{}); promptErr != nil {
+	if _, promptErr := promptAndWait(context.Background(), session, &acp.PromptParams{}); promptErr != nil {
 		t.Fatalf("Prompt: %v", promptErr)
 	}
 
@@ -442,7 +442,7 @@ func TestARequestScopeRefusesASessionScopedRequest(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, promptErr := session.Prompt(context.Background(), &acp.PromptParams{}); promptErr != nil {
+	if _, promptErr := promptAndWait(context.Background(), session, &acp.PromptParams{}); promptErr != nil {
 		t.Fatalf("Prompt: %v", promptErr)
 	}
 	if fromPrompt == nil || !strings.Contains(fromPrompt.Error(), "scoped to a session") {

@@ -61,7 +61,7 @@ func TestAnInvalidFormSchemaNeverReachesThePeer(t *testing.T) {
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(t.Context(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatal(err)
 	}
 	if elicitationErr == nil || !strings.Contains(elicitationErr.Error(), "invalid elicitation schema") {
@@ -119,7 +119,7 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := session.Prompt(context.Background(), &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -187,7 +187,7 @@ func TestAcceptedFormValidatesOnlySubmittedContent(t *testing.T) {
 				return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 			})
 			session := connectAndOpen(t, client, agent)
-			if _, err := session.Prompt(t.Context(), &acp.PromptParams{}); err != nil {
+			if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 				t.Fatal(err)
 			}
 			if test.invalid {

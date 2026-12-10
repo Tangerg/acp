@@ -114,7 +114,7 @@ func BenchmarkPromptTurn(b *testing.B) {
 	b.ReportAllocs()
 
 	for b.Loop() {
-		if _, err := session.Prompt(ctx, prompt); err != nil {
+		if _, err := promptAndWait(ctx, session, prompt); err != nil {
 			b.Fatal(err)
 		}
 	}

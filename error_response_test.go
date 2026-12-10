@@ -155,7 +155,7 @@ func TestAHandlerThatAnswersNothingIsAnInternalError(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				_, err = session.Prompt(t.Context(), &acp.PromptParams{})
+				_, err = promptAndWait(t.Context(), session, &acp.PromptParams{})
 				return err
 			},
 		} {
@@ -266,7 +266,7 @@ func TestAHandlerThatAnswersNothingIsAnInternalError(t *testing.T) {
 					observed <- test.call(ctx, session)
 					return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 				}))
-				if _, err := session.Prompt(t.Context(), &acp.PromptParams{}); err != nil {
+				if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 					t.Fatalf("Prompt: %v", err)
 				}
 				wantInternalError(t, <-observed)
