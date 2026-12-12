@@ -485,7 +485,9 @@ of two numbers and claiming a grammar it does not have.
 
 ```go
 func (c *ClientConn) NewSession(ctx context.Context, params *NewSessionRequest) (*ClientSession, *NewSessionResponse, error)
-func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*PromptResponse, error)
+func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*PromptTurn, error)
+func (t *PromptTurn) Wait(ctx context.Context) (*PromptResponse, error)
+func (t *PromptTurn) Cancel(ctx context.Context, params *CancelParams) error
 func (s *ClientSession) Cancel(ctx context.Context, params *CancelParams) error
 ```
 
@@ -552,8 +554,11 @@ turn cannot be cancelled on the wire before its prompt arrives. A prompt started
 while a cancellation of the same session is still being written waits for it
 rather than being refused.
 
-`ClientSession.Cancel` is committed once it starts: its context decides only
-whether it starts. Answering the pending permission requests cancelled cannot be
+`PromptTurn.Cancel` checks the original record and reserves the cancellation
+under one lock. A completed prompt cannot cancel its successor.
+`ClientSession.Cancel` intentionally sends the session notification even
+when the client has no active prompt. Both operations commit once admitted.
+Their contexts decide only whether they start. Answering the pending permission requests cancelled cannot be
 undone, so stopping halfway would leave a turn this side considers cancelled and
 an agent that was never told. The remaining waits and the notification run under
 the connection's own bounded deadline, and a failure to write the notification
@@ -564,8 +569,8 @@ turn.
 
 `$/cancel_request` cancels one JSON-RPC request. `session/cancel` cancels a turn,
 and obliges the agent to finish the outstanding `session/prompt` with the
-cancelled stop reason. Cancelling a `Prompt`'s context does the first;
-`ClientSession.Cancel` does the second.
+cancelled stop reason. Cancelling the context passed to `PromptTurn.Wait`
+does the first. Calling `PromptTurn.Cancel` on an active turn does the second.
 
 For a permission request, each peer captures the offered option IDs before
 sending the request or handing it to the UI. Each ID must identify one option.

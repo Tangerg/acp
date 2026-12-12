@@ -28,9 +28,9 @@ func (s *ClientSession) ID() SessionID { return s.id }
 
 func (s *ClientSession) Conn() *ClientConn { return s.conn }
 
-// Prompt starts one turn and returns once its prompt is on the wire, so a
-// [ClientSession.Cancel] issued after it returns cancels this turn. While the
-// turn runs the agent streams session/update notifications and may call back
+// Prompt starts one turn and returns once its prompt is on the wire.
+// [PromptTurn.Cancel] targets this turn even if the caller runs late. While
+// the turn runs the agent streams session/update notifications and may call back
 // into this client. [PromptTurn.Wait] returns the agent's answer.
 //
 // ctx bounds only sending the prompt. A prompt started while a cancellation of
@@ -52,14 +52,15 @@ func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*Prom
 		turn.complete()
 		return nil, err
 	}
-	return &PromptTurn{link: s.conn.link, call: call, waiting: make(chan struct{}, 1)}, nil
+	return &PromptTurn{session: s, turn: turn, call: call, waiting: make(chan struct{}, 1)}, nil
 }
 
 // A PromptTurn is a sent prompt whose turn the agent has not necessarily
 // answered yet.
 type PromptTurn struct {
-	link *link
-	call outboundCall
+	session *ClientSession
+	turn    *clientTurn
+	call    outboundCall
 	// waiting admits one waiter at a time, so the answer is received once and
 	// kept for every later Wait.
 	waiting  chan struct{}
@@ -71,7 +72,7 @@ type PromptTurn struct {
 // Wait returns the agent's answer to the prompt. Cancelling ctx stops this call
 // waiting and cancels the JSON-RPC request; it does not end the turn, which
 // outlives the call until the agent answers, and a later Wait can still receive
-// that answer. [ClientSession.Cancel] ends a turn.
+// that answer. [PromptTurn.Cancel] requests a stop.
 func (t *PromptTurn) Wait(ctx context.Context) (*PromptResponse, error) {
 	select {
 	case t.waiting <- struct{}{}:
@@ -83,7 +84,7 @@ func (t *PromptTurn) Wait(ctx context.Context) (*PromptResponse, error) {
 		return t.response, t.err
 	}
 	response := new(PromptResponse)
-	raw, err := t.link.await(ctx, t.call)
+	raw, err := t.session.conn.await(ctx, t.call)
 	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		return nil, err
 	}
@@ -97,7 +98,16 @@ func (t *PromptTurn) Wait(ctx context.Context) (*PromptResponse, error) {
 	return response, err
 }
 
-// Cancel ends the current turn. The agent must still answer the outstanding
+// Cancel requests cancellation of this prompt only. Once the peer has answered,
+// it succeeds without sending anything, even if the session has another turn.
+// As with [ClientSession.Cancel], ctx gates admission and Wait receives the answer.
+func (t *PromptTurn) Cancel(ctx context.Context, params *CancelParams) error {
+	return t.session.cancel(ctx, params, t.turn)
+}
+
+// Cancel sends session/cancel for whichever turn is current, even on an idle
+// session. Use [PromptTurn.Cancel] when an action belongs to a specific prompt.
+// The agent must still answer the outstanding
 // prompt, with the cancelled stop reason, and may send final tool-call updates
 // before it does, so a client keeps accepting session/update after cancelling.
 //
@@ -107,11 +117,18 @@ func (t *PromptTurn) Wait(ctx context.Context) (*PromptResponse, error) {
 // names to be on the wire; a failure to write it ends the connection, because
 // the two peers would otherwise disagree about the turn.
 func (s *ClientSession) Cancel(ctx context.Context, params *CancelParams) error {
+	return s.cancel(ctx, params, nil)
+}
+
+func (s *ClientSession) cancel(ctx context.Context, params *CancelParams, target *clientTurn) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	conn := s.conn
-	cancellation := conn.turns.beginCancellation(s.id)
+	cancellation := conn.turns.beginCancellation(s.id, target)
+	if cancellation.turn == nil {
+		return nil
+	}
 	defer cancellation.finish()
 	for _, call := range cancellation.pending {
 		//nolint:contextcheck // a committed cancellation's answers are the connection's to write.

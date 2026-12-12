@@ -138,9 +138,14 @@ func (t *clientTurn) forgetPermission(call *inboundRequest) {
 // beginCancellation commits a cancellation. Every concurrent cancellation sees
 // the same pending requests until they settle, so one cannot overtake writes the
 // other still owns.
-func (t *clientTurns) beginCancellation(session SessionID) clientCancellation {
+func (t *clientTurns) beginCancellation(session SessionID, target *clientTurn) clientCancellation {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	// Check and reserve under the same lock. A successor cannot slip between
+	// the identity check and the write that still names only the session.
+	if target != nil && (!target.running || t.sessions[session] != target) {
+		return clientCancellation{}
+	}
 	turn := t.turn(session)
 	turn.cancelled = true
 	if turn.cancelling == 0 {

@@ -84,8 +84,11 @@ if err != nil {
 answer, err := turn.Wait(ctx)
 ```
 
-`Prompt` returns once the prompt is on the wire, so a `session.Cancel` issued
-after it names that turn. The agent's prompt handler sees why its context ended
+`Prompt` returns once the prompt is on the wire. Use `turn.Cancel(ctx, nil)`
+for a stop button attached to this prompt. If the answer arrived first, the
+operation leaves any later turn alone. Use `session.Cancel(ctx, nil)` to send
+a session-wide cancellation without selecting a prompt.
+The agent's prompt handler sees why its context ended
 through `context.Cause`: `acp.ErrTurnCancelled`, `acp.ErrSessionClosed`,
 `acp.ErrRequestCancelled` or `acp.ErrConnectionClosed`.
 
@@ -156,9 +159,9 @@ Five protocol rules affect every integration:
 
 - **One prompt per session**: `session/cancel` identifies a session, not a turn. A
   second overlapping prompt returns `acp.ErrPromptInProgress`
-- **Prompt context cancellation is not turn cancellation**: cancelling the
-  context stops the local caller waiting. Call `ClientSession.Cancel` to end the
-  turn and require a cancelled stop reason
+- **Separate sending, waiting and stopping**. The `Prompt` context bounds the
+  write. Cancelling a `Wait` context abandons that wait and requests JSON-RPC
+  cancellation. Call `PromptTurn.Cancel` to request a cancelled stop reason
 - **A cancelled turn still reports**: the agent may send final tool-call updates
   before it answers, so a client keeps accepting `session/update` after
   cancelling, and an agent sends those updates with a context that outlives the
@@ -281,7 +284,7 @@ The module is pre-1.0, so its Go API may change. Its protocol target is fixed:
 | --- | --- |
 | Protocol version | 1 |
 | Schema release | [Pinned stable release](./schema/provenance.json) |
-| Module version | `v0.6.0` |
+| Module version | `v0.7.0` |
 | Minimum Go version | Declared in [go.mod](./go.mod) |
 
 The [published

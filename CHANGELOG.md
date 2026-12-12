@@ -4,6 +4,14 @@ This file records caller-visible changes, newest first. The module is pre-1.0, s
 a minor release may change its public API. Each released entry will include
 migration instructions.
 
+## v0.7.0 — 2026-12-12
+
+- Use `turn.Cancel(ctx, params)` for actions tied to a particular prompt. If
+  its answer has arrived, cancellation succeeds without writing to the peer.
+  The next prompt is safe even if an earlier cancellation callback runs late.
+  Keep using `session.Cancel` for an unconditional session notification.
+- The minimum Go version is 1.27.5.
+
 ## v0.6.0 — 2026-12-10
 
 - `ClientSession.Prompt` returns a `*PromptTurn` once the prompt is on the

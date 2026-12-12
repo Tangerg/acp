@@ -245,7 +245,7 @@ func playCancel(ctx context.Context, conn *acp.ClientConn, seen *observations) e
 	case <-ctx.Done():
 		return fmt.Errorf("waiting for the turn's first update: %w", ctx.Err())
 	}
-	if cancelErr := session.Cancel(ctx, nil); cancelErr != nil {
+	if cancelErr := turn.Cancel(ctx, nil); cancelErr != nil {
 		return cancelErr
 	}
 	if promptErr := <-prompted; promptErr != nil {

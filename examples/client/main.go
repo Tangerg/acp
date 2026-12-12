@@ -104,6 +104,13 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
+	turn, err := session.Prompt(context.WithoutCancel(ctx), &acp.PromptParams{
+		Prompt: []acp.ContentBlock{&acp.TextContent{Text: *prompt}},
+	})
+	if err != nil {
+		return err
+	}
+
 	// Interrupting ends the turn rather than the program. Cancelling the prompt's
 	// context would only stop this side waiting; session/cancel is what obliges the
 	// agent to stop and answer, and its answer is what proves it has.
@@ -114,18 +121,12 @@ func run(logger *slog.Logger) error {
 		case <-over:
 		case <-ctx.Done():
 			fmt.Println("\ncancelling the turn...")
-			if failed := session.Cancel(context.WithoutCancel(ctx), nil); failed != nil {
+			if failed := turn.Cancel(context.WithoutCancel(ctx), nil); failed != nil {
 				logger.Error("cancelling failed", "error", failed)
 			}
 		}
 	}()
 
-	turn, err := session.Prompt(context.WithoutCancel(ctx), &acp.PromptParams{
-		Prompt: []acp.ContentBlock{&acp.TextContent{Text: *prompt}},
-	})
-	if err != nil {
-		return err
-	}
 	answer, err := turn.Wait(context.WithoutCancel(ctx))
 	if err != nil {
 		return err

@@ -167,7 +167,7 @@ func Example() {
 
 // Cancelling a turn is not cancelling the call that started it. The agent still
 // owes an answer, and the protocol says what it is.
-func ExampleClientSession_Cancel() {
+func ExamplePromptTurn_Cancel() {
 	ctx := context.Background()
 
 	agent, err := acp.NewAgent(&acp.AgentConfig{
@@ -243,9 +243,7 @@ func ExampleClientSession_Cancel() {
 	if err != nil {
 		panic(err)
 	}
-	// Prompt returned, so the prompt is on the wire and this cancellation names
-	// its turn.
-	if err = session.Cancel(ctx, nil); err != nil {
+	if err = turn.Cancel(ctx, nil); err != nil {
 		panic(err)
 	}
 	answer, err := turn.Wait(ctx)

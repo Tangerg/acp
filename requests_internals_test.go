@@ -234,8 +234,8 @@ func TestConcurrentTurnCancellationsRetainTheSamePermissionObligations(t *testin
 	turn, _ := turns.begin(t.Context(), "session")
 	permission := new(inboundRequest)
 	turns.registerPermission("session", permission)
-	first := turns.beginCancellation("session")
-	second := turns.beginCancellation("session")
+	first := turns.beginCancellation("session", nil)
+	second := turns.beginCancellation("session", nil)
 	for _, cancellation := range []clientCancellation{first, second} {
 		if len(cancellation.pending) != 1 || cancellation.pending[0] != permission {
 			t.Error("a concurrent cancellation could overtake the outstanding permission answer")
@@ -257,7 +257,7 @@ func TestCompletedClientTurnsReleaseTheirRecordsWithoutAffectingSuccessors(t *te
 	if _, err := turns.begin(t.Context(), "session"); !errors.Is(err, ErrPromptInProgress) {
 		t.Errorf("a delayed completion released the next turn: %v", err)
 	}
-	cancellation := turns.beginCancellation("session")
+	cancellation := turns.beginCancellation("session", nil)
 	second.complete()
 	waiting, cancel := context.WithCancel(t.Context())
 	cancel()

@@ -273,6 +273,52 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 	})
 }
 
+func TestLateCancellationCannotReachTheNextTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, peer, ctx := rawAgentFor(t, testClient(t))
+		session := openSession(ctx, t, conn, peer)
+		start := func() (*acp.PromptTurn, *jsonrpc.Request) {
+			t.Helper()
+			sent := make(chan *acp.PromptTurn, 1)
+			go func() {
+				turn, err := session.Prompt(ctx, nil)
+				if err != nil {
+					t.Errorf("Prompt: %v", err)
+				}
+				sent <- turn
+			}()
+			request := expectCall(ctx, t, peer, "session/prompt")
+			return <-sent, request
+		}
+		first, request := start()
+		answerCall(ctx, t, peer, request, `{"stopReason":"end_turn"}`)
+		if _, err := first.Wait(ctx); err != nil {
+			t.Fatal(err)
+		}
+		next, request := start()
+		cancelled := make(chan error, 1)
+		go func() { cancelled <- first.Cancel(ctx, nil) }()
+		synctest.Wait()
+		select {
+		case err := <-cancelled:
+			if err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("late cancellation wrote to the peer")
+		}
+		go func() { cancelled <- next.Cancel(ctx, nil) }()
+		expectNotification(ctx, t, peer, "session/cancel")
+		if err := <-cancelled; err != nil {
+			t.Fatal(err)
+		}
+		answerCall(ctx, t, peer, request, `{"stopReason":"cancelled"}`)
+		if _, err := next.Wait(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // Once cancellation starts, the client must finish it even if the caller's
 // deadline expires before the prompt reaches the peer.
 func TestSessionCancellationCannotOvertakeItsPromptWrite(t *testing.T) {

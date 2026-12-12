@@ -1,6 +1,6 @@
 module github.com/Tangerg/acp
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/faustbrian/go-ecma-regexp/v2 v2.0.2

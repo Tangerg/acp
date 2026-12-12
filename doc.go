@@ -54,9 +54,10 @@
 //     Notifications retain arrival order, so a handler that waits for a later
 //     response waits for itself. Start independent work instead.
 //
-// Cancelling a Prompt's context and calling [ClientSession.Cancel] are different
-// operations. The first stops the local caller waiting. The second ends the turn
-// and requires the agent to answer with the cancelled stop reason.
+// [ClientSession.Prompt] bounds the initial write. Cancelling the context of
+// [PromptTurn.Wait] stops that wait and requests JSON-RPC cancellation.
+// [PromptTurn.Cancel] requests a cancelled stop reason for that specific turn.
+// [ClientSession.Cancel] sends a cancellation for the session as a whole.
 //
 // # Capabilities
 //
