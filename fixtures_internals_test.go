@@ -16,8 +16,8 @@ import (
 // disagree about what the union's arms are.
 var errUnexpectedArm = errors.New("the decoded value is not the arm type this codec encodes")
 
-// The fixture corpus is the layer-1 cross-check: the TypeScript SDK decides what
-// each input means, and this replays those answers against the Go codec. Two
+// A fixtureFile is part of the layer-1 cross-check: the TypeScript SDK decides what
+// each input means, and its answers are replayed against the Go codec. Two
 // endpoints built from one Go implementation can agree with each other and both
 // be wrong, so the oracle has to be the reference implementation.
 //
@@ -82,10 +82,7 @@ func valueCodec[T any]() fixtureCodec {
 	}
 }
 
-func unionCodec[T any](
-	decode func(json.RawMessage) (T, error),
-	encode func(T) ([]byte, error),
-) fixtureCodec {
+func unionCodec[T any](decode func(json.RawMessage) (T, error), encode func(T) ([]byte, error)) fixtureCodec {
 	return fixtureCodec{
 		decode: func(raw json.RawMessage) (any, error) {
 			value, err := decode(raw)
@@ -190,7 +187,7 @@ func runFixtureCase(t *testing.T, fixture fixtureFile, testCase *fixtureCase) {
 		accepted, normalized, authority := *testCase.Accepted, testCase.Normalized, "the reference implementation"
 		if testCase.Divergence != nil {
 			if err := checkDivergence(testCase); err != nil {
-				t.Fatal(err)
+				t.Fatalf("checkDivergence: %v", err)
 			}
 			accepted, normalized = *testCase.Divergence.Accepted, testCase.Divergence.Normalized
 			authority = "the schema, which this case says the reference implementation disagrees with"
@@ -218,9 +215,9 @@ func runFixtureCase(t *testing.T, fixture fixtureFile, testCase *fixtureCase) {
 	})
 }
 
-// A divergence has to be a real one, and it has to say which clause of the protocol
-// decides it. Otherwise the mechanism would be a way to make any failing case pass
-// by asserting that this package is right.
+// checkDivergence requires a divergence to be a real one and to say which clause of
+// the protocol decides it. Otherwise the mechanism would be a way to make any
+// failing case pass by asserting that this package is right.
 func checkDivergence(testCase *fixtureCase) error {
 	divergence := testCase.Divergence
 	switch {

@@ -30,7 +30,7 @@ func TestSessionSetupRejectsRelativeMCPExecutables(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	conn := connectPeers(t, testClient(t), agent)
 	for _, command := range []string{"./server", "/opt/bin/server"} {
@@ -95,7 +95,7 @@ func TestSessionListChecksRequestAndResponsePaths(t *testing.T) {
 				},
 			})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("NewAgent: %v", err)
 			}
 			conn := connectPeers(t, testClient(t), agent)
 			cwd := "/workspace"
@@ -105,7 +105,7 @@ func TestSessionListChecksRequestAndResponsePaths(t *testing.T) {
 			_, err = conn.ListSessions(t.Context(), &acp.ListSessionsRequest{Cwd: acp.OptValue(cwd)})
 			if invalid == "none" {
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("conn.ListSessions: %v", err)
 				}
 				return
 			}
@@ -141,7 +141,7 @@ func TestToolCallPathsAreCheckedBeforeUpdatesAndPermissionRequests(t *testing.T)
 						},
 					})
 					if err != nil {
-						t.Fatal(err)
+						t.Fatalf("NewClient: %v", err)
 					}
 					result := make(chan error, 1)
 					agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
@@ -168,7 +168,7 @@ func TestToolCallPathsAreCheckedBeforeUpdatesAndPermissionRequests(t *testing.T)
 					})
 					session := connectAndOpen(t, client, agent)
 					if _, err := promptAndWait(t.Context(), session, nil); err != nil {
-						t.Fatal(err)
+						t.Fatalf("promptAndWait: %v", err)
 					}
 					callErr := <-result
 					if path == "relative" {

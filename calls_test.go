@@ -24,7 +24,7 @@ func TestCallRetainsTheResultUntilDecodingFinishes(t *testing.T) {
 			},
 		})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("NewAgent: %v", err)
 		}
 		conn := connectPeers(t, testClient(t), agent)
 		ctx, cancel := context.WithCancel(t.Context())
@@ -88,7 +88,7 @@ func TestAResultDecoderCanCallTheSameConnection(t *testing.T) {
 			},
 		})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("NewAgent: %v", err)
 		}
 		conn := connectPeers(t, testClient(t), agent)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)

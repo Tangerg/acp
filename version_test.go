@@ -92,7 +92,7 @@ func TestTheClientRefusesAVersionItDoesNotSpeak(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			transport := &answersVersion{version: test.answered}
-			conn, err := testClient(t).Connect(context.Background(), transport)
+			conn, err := testClient(t).Connect(t.Context(), transport)
 
 			if test.accepted {
 				if err != nil {

@@ -8,13 +8,10 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
-func TestClientCallbacksIdentifyTheirSourceWithOverlappingPeerIDs(t *testing.T) {
-	type source struct {
-		name string
-		conn *ClientConn
-	}
-	seen := make(chan source, 1)
-	record := func(name string, conn *ClientConn) { seen <- source{name: name, conn: conn} }
+// newRecordingClient serves every callback a client can set, and records the
+// connection each one was given.
+func newRecordingClient(t *testing.T, record func(name string, conn *ClientConn)) *Client {
+	t.Helper()
 	client, err := NewClient(&ClientConfig{
 		SessionUpdate: func(_ context.Context, conn *ClientConn, _ *SessionNotification) { record("update", conn) },
 		RequestPermission: func(_ context.Context, conn *ClientConn, _ *RequestPermissionRequest) (*RequestPermissionResponse, error) {
@@ -71,8 +68,18 @@ func TestClientCallbacksIdentifyTheirSourceWithOverlappingPeerIDs(t *testing.T) 
 		NotifyFallback: func(_ context.Context, conn *ClientConn, _ *ExtNotification) { record("extension notification", conn) },
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
+	return client
+}
+
+func TestClientCallbacksIdentifyTheirSourceWithOverlappingPeerIDs(t *testing.T) {
+	type source struct {
+		name string
+		conn *ClientConn
+	}
+	seen := make(chan source, 1)
+	client := newRecordingClient(t, func(name string, conn *ClientConn) { seen <- source{name: name, conn: conn} })
 	firstStream, first := connectRawClient(t, client)
 	secondStream, second := connectRawClient(t, client)
 	peers := []struct {
@@ -107,12 +114,12 @@ func TestClientCallbacksIdentifyTheirSourceWithOverlappingPeerIDs(t *testing.T) 
 				message = rawNotification(request.method, request.params)
 			}
 			if err := peer.stream.Write(ctx, message); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Write: %v", err)
 			}
 			if !request.notification {
 				message, err := peer.stream.Read(ctx)
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("stream.Read: %v", err)
 				}
 				response, ok := message.(*jsonrpc.Response)
 				if !ok || response.Error != nil {
@@ -147,7 +154,7 @@ func TestAgentExtensionsIdentifyTheirSourceWithOverlappingRequestIDs(t *testing.
 		NotifyFallback: func(_ context.Context, conn *AgentConn, _ *ExtNotification) { seen <- conn },
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	firstStream, first := connectRawAgent(t, agent)
 	secondStream, second := connectRawAgent(t, agent)
@@ -167,12 +174,12 @@ func TestAgentExtensionsIdentifyTheirSourceWithOverlappingRequestIDs(t *testing.
 				message = rawNotification("_test/source", `{}`)
 			}
 			if err := peer.stream.Write(ctx, message); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Write: %v", err)
 			}
 			if !notification {
 				message, err := peer.stream.Read(ctx)
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("stream.Read: %v", err)
 				}
 				response, ok := message.(*jsonrpc.Response)
 				if !ok || response.Error != nil {

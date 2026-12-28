@@ -136,7 +136,7 @@ func readFramed(t *testing.T, stream []byte, chunk int) []string {
 	})
 	conn, err := transport.Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("transport.Connect: %v", err)
 	}
 	var results []string
 	for {

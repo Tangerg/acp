@@ -15,7 +15,7 @@ import (
 
 func readRawResponse(t *testing.T, stream Connection) *jsonrpc.Response {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 	message, err := stream.Read(ctx)
 	if err != nil {
@@ -30,7 +30,7 @@ func readRawResponse(t *testing.T, stream Connection) *jsonrpc.Response {
 
 func writeRaw(t *testing.T, stream Connection, request *jsonrpc.Request) {
 	t.Helper()
-	if err := stream.Write(context.Background(), request); err != nil {
+	if err := stream.Write(t.Context(), request); err != nil {
 		t.Fatalf("write %s: %v", request.Method, err)
 	}
 }
@@ -51,7 +51,7 @@ func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	conn := newAgentConn(agent, nil)
 	conn.registerInitialize(&InitializeRequest{})
@@ -59,7 +59,7 @@ func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
 		t.Helper()
 		call, err := conn.requests.accept(t.Context(), request)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("requests.accept: %v", err)
 		}
 		return call, conn.receiver.register(call)
 	}
@@ -69,11 +69,11 @@ func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
 		t.Error("the turn preceding close is still running")
 	}
 	if _, err := prompt.run(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("prompt.run: %v", err)
 	}
 	next, _ := dispatch(rawCall(3, methodSessionPrompt, promptParams))
 	if _, err := closing.run(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("closing.run: %v", err)
 	}
 	if err := next.ctx.Err(); err != nil {
 		t.Fatalf("the delayed close handler cancelled a later turn: %v", err)
@@ -90,14 +90,14 @@ func TestAuthenticationUsesTheOfferPrecedingItsRequest(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	conn := newAgentConn(agent, nil)
 	conn.registerInitialize(&InitializeRequest{})
 	request := rawCall(1, methodAuthenticate, `{"methodId":"tui"}`)
 	call, err := conn.requests.accept(t.Context(), request)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("requests.accept: %v", err)
 	}
 	entry := conn.receiver.register(call)
 	var later InitializeRequest
@@ -238,7 +238,7 @@ func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
 			request := rawCall(1, methodFSReadTextFile, `{"sessionId":"s","path":"/w/f"}`)
 			call, err := conn.requests.accept(t.Context(), request)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("requests.accept: %v", err)
 			}
 			_, err = conn.receiver.register(call).run()
 			var failure *Error

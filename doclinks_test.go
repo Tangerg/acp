@@ -34,7 +34,7 @@ func TestEveryDocLinkResolves(t *testing.T) {
 		for _, file := range files {
 			syntax, err := parser.ParseFile(fset, file, nil, parser.ParseComments)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("parser.ParseFile: %v", err)
 			}
 			parsed = append(parsed, syntax)
 		}
@@ -150,7 +150,7 @@ func goPackages(t *testing.T) map[string][]string {
 		return nil
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("filepath.WalkDir: %v", err)
 	}
 	return packages
 }

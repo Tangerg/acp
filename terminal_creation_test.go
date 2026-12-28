@@ -47,7 +47,7 @@ func TestCancelledTerminalCreationReleasesLateSuccess(t *testing.T) {
 			},
 		})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("NewClient: %v", err)
 		}
 		agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 			createCtx, cancel := context.WithCancel(ctx)
@@ -76,7 +76,7 @@ func TestCancelledTerminalCreationReleasesLateSuccess(t *testing.T) {
 		}
 		close(finish)
 		if err := <-promptDone; err != nil {
-			t.Fatal(err)
+			t.Fatalf("Prompt: %v", err)
 		}
 	})
 }

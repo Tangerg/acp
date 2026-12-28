@@ -179,7 +179,7 @@ func TestTerminalAuthenticationNeedsNoHandlerAndCannotBeCalled(t *testing.T) {
 		t.Fatalf("the client was told about %d authentication methods", len(conn.Negotiated().AuthMethods))
 	}
 
-	_, err = conn.Authenticate(context.Background(), &acp.AuthenticateRequest{MethodID: "tui"})
+	_, err = conn.Authenticate(t.Context(), &acp.AuthenticateRequest{MethodID: "tui"})
 	if err == nil {
 		t.Fatal("the client called authenticate with a terminal method")
 	}
@@ -224,12 +224,7 @@ func TestAClientDropsInvalidAuthenticationMethods(t *testing.T) {
 
 // answerInitializeRaw performs the handshake from the hand-driven client side and
 // returns what the agent answered.
-func answerInitializeRaw(
-	ctx context.Context,
-	t *testing.T,
-	stream acp.Connection,
-	params string,
-) *acp.InitializeResponse {
+func answerInitializeRaw(ctx context.Context, t *testing.T, stream acp.Connection, params string) *acp.InitializeResponse {
 	t.Helper()
 
 	response := roundTrip(ctx, t, stream, 1, "initialize", params)
@@ -255,13 +250,13 @@ func TestAnAgentWaitsForTheHandshakeRatherThanRefusing(t *testing.T) {
 	t.Run("a caller bounds its own wait", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			_, agentSide := acp.NewInMemoryTransports()
-			conn, err := testAgent(t, nil).Connect(context.Background(), agentSide)
+			conn, err := testAgent(t, nil).Connect(t.Context(), agentSide)
 			if err != nil {
 				t.Fatalf("Agent.Connect: %v", err)
 			}
 			defer conn.Close() //nolint:errcheck // idempotent.
 
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 
 			// No client has connected, so this waits and is stopped by its own
@@ -276,14 +271,14 @@ func TestAnAgentWaitsForTheHandshakeRatherThanRefusing(t *testing.T) {
 	t.Run("a connection that ends releases the wait", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			_, agentSide := acp.NewInMemoryTransports()
-			conn, err := testAgent(t, nil).Connect(context.Background(), agentSide)
+			conn, err := testAgent(t, nil).Connect(t.Context(), agentSide)
 			if err != nil {
 				t.Fatalf("Agent.Connect: %v", err)
 			}
 
 			waited := make(chan error, 1)
 			go func() {
-				waited <- conn.Notify(context.Background(), "_vendor.example/thing", nil)
+				waited <- conn.Notify(t.Context(), "_vendor.example/thing", nil)
 			}()
 			synctest.Wait()
 
@@ -390,11 +385,7 @@ func TestAuthenticateIsHeldToTheAdvertisedMethods(t *testing.T) {
 			served := make(chan acp.AuthMethodID, 1)
 			agent, err := acp.NewAgent(&acp.AgentConfig{
 				AuthMethods: advertised,
-				Authenticate: func(
-					_ context.Context,
-					_ *acp.AgentConn,
-					request *acp.AuthenticateRequest,
-				) (*acp.AuthenticateResponse, error) {
+				Authenticate: func(_ context.Context, _ *acp.AgentConn, request *acp.AuthenticateRequest) (*acp.AuthenticateResponse, error) {
 					served <- request.MethodID
 					return &acp.AuthenticateResponse{}, nil
 				},
@@ -416,7 +407,7 @@ func TestAuthenticateIsHeldToTheAdvertisedMethods(t *testing.T) {
 			}
 			conn := connectAndOpen(t, client, agent).Conn()
 
-			_, err = conn.Authenticate(context.Background(), &acp.AuthenticateRequest{MethodID: test.methodID})
+			_, err = conn.Authenticate(t.Context(), &acp.AuthenticateRequest{MethodID: test.methodID})
 			if test.accepted {
 				if err != nil {
 					t.Fatalf("Authenticate: %v", err)

@@ -36,7 +36,7 @@ func TestCancellingAPromptContextReturnsTheCallersError(t *testing.T) {
 		})
 		session := connectAndOpen(t, testClient(t), agent)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		failed := make(chan error, 1)
 		go func() {
 			_, err := promptAndWait(ctx, session, &acp.PromptParams{})
@@ -69,7 +69,7 @@ func TestAPromptDeadlineIsReportedAsADeadline(t *testing.T) {
 		})
 		session := connectAndOpen(t, testClient(t), agent)
 
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 
 		_, err := promptAndWait(ctx, session, &acp.PromptParams{})
@@ -102,7 +102,7 @@ func TestSessionCancelTurnsAHandlerAbortIntoACancelledPrompt(t *testing.T) {
 				err      error
 			}, 1)
 			go func() {
-				response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+				response, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 				answered <- struct {
 					response *acp.PromptResponse
 					err      error
@@ -110,7 +110,7 @@ func TestSessionCancelTurnsAHandlerAbortIntoACancelledPrompt(t *testing.T) {
 			}()
 
 			<-started
-			if err := session.Cancel(context.Background(), nil); err != nil {
+			if err := session.Cancel(t.Context(), nil); err != nil {
 				t.Fatalf("Cancel: %v", err)
 			}
 			result := <-answered
@@ -137,9 +137,7 @@ func TestCancellingATurnAnswersPendingPermissionRequests(t *testing.T) {
 
 		client, err := acp.NewClient(&acp.ClientConfig{
 			SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-			RequestPermission: func(
-				ctx context.Context, _ *acp.ClientConn, _ *acp.RequestPermissionRequest,
-			) (*acp.RequestPermissionResponse, error) {
+			RequestPermission: func(ctx context.Context, _ *acp.ClientConn, _ *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 				// A dialog the user never answers. The handler's context being
 				// cancelled is how it learns to take the dialog down.
 				close(asked)
@@ -175,7 +173,7 @@ func TestCancellingATurnAnswersPendingPermissionRequests(t *testing.T) {
 		session := connectAndOpen(t, client, agent)
 		prompted := make(chan *acp.PromptResponse, 1)
 		go func() {
-			response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			response, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			if err != nil {
 				t.Errorf("Prompt: %v", err)
 				prompted <- nil
@@ -185,7 +183,7 @@ func TestCancellingATurnAnswersPendingPermissionRequests(t *testing.T) {
 		}()
 
 		<-asked
-		if err := session.Cancel(context.Background(), nil); err != nil {
+		if err := session.Cancel(t.Context(), nil); err != nil {
 			t.Fatalf("Cancel: %v", err)
 		}
 		close(turnCancelled)
@@ -219,9 +217,7 @@ func TestALateUserDecisionIsDropped(t *testing.T) {
 
 		client, err := acp.NewClient(&acp.ClientConfig{
 			SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-			RequestPermission: func(
-				context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-			) (*acp.RequestPermissionResponse, error) {
+			RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 				close(asked)
 				<-decide
 				// The user pressed Allow after the turn was cancelled. This answer
@@ -253,13 +249,13 @@ func TestALateUserDecisionIsDropped(t *testing.T) {
 
 		session := connectAndOpen(t, client, agent)
 		go func() {
-			if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+			if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 				t.Errorf("Prompt: %v", err)
 			}
 		}()
 
 		<-asked
-		if err := session.Cancel(context.Background(), nil); err != nil {
+		if err := session.Cancel(t.Context(), nil); err != nil {
 			t.Fatalf("Cancel: %v", err)
 		}
 		close(decide)
@@ -308,7 +304,7 @@ func TestCancellingOneTurnLeavesAnotherAlone(t *testing.T) {
 
 		// A second session on the same connection, whose turn must survive the
 		// first one being cancelled.
-		other, _, err := conn.LoadSession(context.Background(), &acp.LoadSessionRequest{SessionID: "sess-2"})
+		other, _, err := conn.LoadSession(t.Context(), &acp.LoadSessionRequest{SessionID: "sess-2"})
 		if err == nil {
 			t.Fatal("LoadSession succeeded on an agent that does not advertise it")
 		}
@@ -316,7 +312,7 @@ func TestCancellingOneTurnLeavesAnotherAlone(t *testing.T) {
 
 		results := make(chan acp.StopReason, 1)
 		go func() {
-			response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			response, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			if err != nil {
 				t.Errorf("Prompt: %v", err)
 				results <- ""
@@ -326,7 +322,7 @@ func TestCancellingOneTurnLeavesAnotherAlone(t *testing.T) {
 		}()
 
 		synctest.Wait()
-		if err := session.Cancel(context.Background(), nil); err != nil {
+		if err := session.Cancel(t.Context(), nil); err != nil {
 			t.Fatalf("Cancel: %v", err)
 		}
 
@@ -359,7 +355,7 @@ func TestClosingReleasesEveryWaiterWithOneAnswer(t *testing.T) {
 
 		failed := make(chan error, 1)
 		go func() {
-			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			_, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			failed <- err
 		}()
 		synctest.Wait()
@@ -381,7 +377,7 @@ func TestClosingReleasesEveryWaiterWithOneAnswer(t *testing.T) {
 		if err := conn.Close(); err != nil {
 			t.Fatalf("the second Close reported %v", err)
 		}
-		if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); !errors.Is(err, acp.ErrConnectionClosed) {
+		if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); !errors.Is(err, acp.ErrConnectionClosed) {
 			t.Fatalf("a call on a closed connection returned %v, want ErrConnectionClosed", err)
 		}
 	})
@@ -396,7 +392,7 @@ func TestPromptHandlerContextSaysWhyTheTurnEnded(t *testing.T) {
 	}{
 		"session/cancel": {
 			end: func(session *acp.ClientSession, _ context.CancelFunc) error {
-				return session.Cancel(context.Background(), nil)
+				return session.Cancel(t.Context(), nil)
 			},
 			want: acp.ErrTurnCancelled,
 		},
@@ -424,11 +420,11 @@ func TestPromptHandlerContextSaysWhyTheTurnEnded(t *testing.T) {
 					return nil, ctx.Err()
 				})
 				session := connectAndOpen(t, testClient(t), agent)
-				turn, err := session.Prompt(context.Background(), &acp.PromptParams{})
+				turn, err := session.Prompt(t.Context(), &acp.PromptParams{})
 				if err != nil {
 					t.Fatalf("Prompt: %v", err)
 				}
-				waiting, stopWaiting := context.WithCancel(context.Background())
+				waiting, stopWaiting := context.WithCancel(t.Context())
 				defer stopWaiting()
 				waited := make(chan struct{})
 				go func() {

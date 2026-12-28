@@ -32,7 +32,7 @@ func BenchmarkEncodeSessionNotification(b *testing.B) {
 
 	for b.Loop() {
 		if _, err := json.Marshal(notification); err != nil {
-			b.Fatal(err)
+			b.Fatalf("json.Marshal: %v", err)
 		}
 	}
 }
@@ -40,14 +40,14 @@ func BenchmarkEncodeSessionNotification(b *testing.B) {
 func BenchmarkDecodeSessionNotification(b *testing.B) {
 	encoded, err := json.Marshal(benchmarkNotification())
 	if err != nil {
-		b.Fatal(err)
+		b.Fatalf("json.Marshal: %v", err)
 	}
 	b.ReportAllocs()
 
 	for b.Loop() {
 		var decoded acp.SessionNotification
 		if err := json.Unmarshal(encoded, &decoded); err != nil {
-			b.Fatal(err)
+			b.Fatalf("json.Unmarshal: %v", err)
 		}
 	}
 }
@@ -61,11 +61,7 @@ func BenchmarkPromptTurn(b *testing.B) {
 
 	agent, err := acp.NewAgent(&acp.AgentConfig{
 		NewSession: openTestSession,
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 			for range updatesPerTurn {
 				err := session.Update(ctx, &acp.SessionUpdateParams{
 					Update: &acp.AgentMessageChunk{
@@ -80,20 +76,18 @@ func BenchmarkPromptTurn(b *testing.B) {
 		},
 	})
 	if err != nil {
-		b.Fatal(err)
+		b.Fatalf("NewAgent: %v", err)
 	}
 
 	var received int
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) { received++ },
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return &acp.RequestPermissionResponse{}, nil
 		},
 	})
 	if err != nil {
-		b.Fatal(err)
+		b.Fatalf("NewClient: %v", err)
 	}
 
 	clientSide, agentSide := acp.NewInMemoryTransports()
@@ -101,13 +95,13 @@ func BenchmarkPromptTurn(b *testing.B) {
 
 	conn, err := client.Connect(ctx, clientSide)
 	if err != nil {
-		b.Fatal(err)
+		b.Fatalf("client.Connect: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
 
 	session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{Cwd: "/work"})
 	if err != nil {
-		b.Fatal(err)
+		b.Fatalf("conn.NewSession: %v", err)
 	}
 
 	prompt := &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: "go"}}}
@@ -115,7 +109,7 @@ func BenchmarkPromptTurn(b *testing.B) {
 
 	for b.Loop() {
 		if _, err := promptAndWait(ctx, session, prompt); err != nil {
-			b.Fatal(err)
+			b.Fatalf("promptAndWait: %v", err)
 		}
 	}
 

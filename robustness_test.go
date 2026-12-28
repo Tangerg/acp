@@ -68,7 +68,7 @@ func TestAnUndecodableMessageIsAnsweredAndReadingContinues(t *testing.T) {
 	transport, peer := newBytePeer(t)
 	conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Connect: %v", err)
 	}
 	defer conn.Close() //nolint:errcheck // idempotent.
 
@@ -101,9 +101,9 @@ func TestAMalformedResponseFailsOnlyItsCall(t *testing.T) {
 	transport, peer := newBytePeer(t)
 	connected := make(chan *acp.ClientConn, 1)
 	go func() {
-		conn, err := testClient(t).Connect(context.Background(), transport)
+		conn, err := testClient(t).Connect(t.Context(), transport)
 		if err != nil {
-			t.Error(err)
+			t.Errorf("Connect: %v", err)
 		}
 		connected <- conn
 	}()
@@ -132,7 +132,7 @@ func TestAMalformedResponseFailsOnlyItsCall(t *testing.T) {
 	}
 
 	succeeded := make(chan error, 1)
-	go func() { succeeded <- conn.Call(context.Background(), "_test/second", nil, nil) }()
+	go func() { succeeded <- conn.Call(t.Context(), "_test/second", nil, nil) }()
 	second := peer.receive(t)
 	peer.send(t, `{"jsonrpc":"2.0","id":`+string(second["id"])+`,"result":{}}`)
 	if err := <-succeeded; err != nil {
@@ -147,14 +147,14 @@ func TestDeletingAMissingSessionSucceeds(t *testing.T) {
 	clientSide, agentSide := acp.NewInMemoryTransports()
 	agentStream, err := agentSide.Connect(ctx)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("agentSide.Connect: %v", err)
 	}
 	defer agentStream.Close() //nolint:errcheck // test cleanup.
 	connected := make(chan *acp.ClientConn, 1)
 	go func() {
 		client, connectErr := testClient(t).Connect(ctx, clientSide)
 		if connectErr != nil {
-			t.Error(connectErr)
+			t.Errorf("Connect: %v", connectErr)
 		}
 		connected <- client
 	}()
@@ -204,7 +204,7 @@ func TestAnOperationAfterAFailureWrapsTheCause(t *testing.T) {
 	failure := errors.New("the stream broke")
 	conn, err := testAgent(t, nil).Connect(t.Context(), &failingReadTransport{failure: failure})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Connect: %v", err)
 	}
 	if waitErr := conn.Wait(); !errors.Is(waitErr, failure) {
 		t.Fatalf("Wait = %v, want the read failure", waitErr)

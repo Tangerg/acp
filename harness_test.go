@@ -37,9 +37,7 @@ func count[T any](seq func(func(T) bool)) int {
 	return total
 }
 
-func denyingPermission(
-	_ context.Context, _ *acp.ClientConn, _ *acp.RequestPermissionRequest,
-) (*acp.RequestPermissionResponse, error) {
+func denyingPermission(_ context.Context, _ *acp.ClientConn, _ *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 	return &acp.RequestPermissionResponse{Outcome: &acp.RequestPermissionOutcomeCancelled{}}, nil
 }
 
@@ -62,10 +60,7 @@ func openTestSession(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*
 	return &acp.NewSessionResponse{SessionID: testSessionID}, nil
 }
 
-func testAgent(
-	t *testing.T,
-	prompt func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error),
-) *acp.Agent {
+func testAgent(t *testing.T, prompt func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error)) *acp.Agent {
 	t.Helper()
 	if prompt == nil {
 		prompt = func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
@@ -87,7 +82,7 @@ func testAgent(
 func connectPeers(t *testing.T, client *acp.Client, agent *acp.Agent) *acp.ClientConn {
 	t.Helper()
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	agentConn, err := agent.Connect(ctx, agentSide)
 	if err != nil {
@@ -109,7 +104,7 @@ func connectAndOpen(t *testing.T, client *acp.Client, agent *acp.Agent) *acp.Cli
 	t.Helper()
 	conn := connectPeers(t, client, agent)
 
-	session, _, err := conn.NewSession(context.Background(), &acp.NewSessionRequest{Cwd: "/w"})
+	session, _, err := conn.NewSession(t.Context(), &acp.NewSessionRequest{Cwd: "/w"})
 	if err != nil {
 		t.Fatalf("NewSession: %v", err)
 	}

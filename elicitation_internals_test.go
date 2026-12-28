@@ -27,11 +27,11 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 				transport, peerTransport := NewInMemoryTransports()
 				stream, err := transport.Connect(t.Context())
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("transport.Connect: %v", err)
 				}
 				peer, err := peerTransport.Connect(t.Context())
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("peerTransport.Connect: %v", err)
 				}
 				blocked := &blockedElicitationStream{Connection: stream, entered: make(chan struct{})}
 				conn.transport = blocked
@@ -39,7 +39,7 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 				defer conn.terminate(nil)
 				parent, err := conn.requests.accept(conn.life.ctx, inboundFor(jsonrpc.Int64ID(9)))
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("requests.accept: %v", err)
 				}
 				ctx := withServingRequest(context.WithoutCancel(parent.ctx), parent)
 				elicited := make(chan error, 1)
@@ -61,7 +61,7 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 					remaining /= 2
 					time.Sleep(detachedBudget - remaining)
 					if _, err := peer.Read(t.Context()); err != nil {
-						t.Fatal(err)
+						t.Fatalf("peer.Read: %v", err)
 					}
 					synctest.Wait()
 				}
@@ -126,7 +126,7 @@ func TestARequestAnswerCannotOvertakeItsScopedElicitationWrite(t *testing.T) {
 				conn.transport = stream
 				parent, err := conn.requests.accept(t.Context(), inboundFor(jsonrpc.Int64ID(9)))
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("requests.accept: %v", err)
 				}
 				defer parent.finish()
 				ctx := withServingRequest(context.WithoutCancel(parent.ctx), parent)
@@ -156,7 +156,7 @@ func TestARequestAnswerCannotOvertakeItsScopedElicitationWrite(t *testing.T) {
 					}
 				}
 				if err := <-elicited; err != nil {
-					t.Fatal(err)
+					t.Fatalf("CreateElicitation: %v", err)
 				}
 				if _, err := conn.CreateElicitation(ctx, params); err == nil {
 					t.Error("an answered request admitted another scoped elicitation")
@@ -208,11 +208,7 @@ func TestAnUnadvertisedModeIsRefusedInbound(t *testing.T) {
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
 		Elicitation: &ElicitationHandlers{
-			Form: func(
-				context.Context, *ClientConn,
-				*CreateElicitationRequest,
-				*ElicitationFormMode,
-			) (*CreateElicitationResponse, error) {
+			Form: func(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationFormMode) (*CreateElicitationResponse, error) {
 				served++
 				return &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, nil
 			},
@@ -225,7 +221,7 @@ func TestAnUnadvertisedModeIsRefusedInbound(t *testing.T) {
 	stream, conn := connectRawClient(t, client)
 	defer conn.Close() //nolint:errcheck // idempotent.
 
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 
 	// A url elicitation, which this client advertised no url mode for.
@@ -279,7 +275,7 @@ func TestElicitationAdmissionRespectsTheStatedModeSubset(t *testing.T) {
 				Capabilities:      &ClientCapabilities{Elicitation: test.offered},
 			})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("NewClient: %v", err)
 			}
 			stream, _ := connectRawClient(t, client)
 			writeRaw(t, stream, rawCall(7, methodElicitationCreate, test.params))
@@ -294,9 +290,7 @@ func TestAFormHandlerCannotRewriteTheSchemaUsedToValidateItsAnswer(t *testing.T)
 	client, err := NewClient(&ClientConfig{
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
-		Elicitation: &ElicitationHandlers{Form: func(
-			_ context.Context, _ *ClientConn, _ *CreateElicitationRequest, mode *ElicitationFormMode,
-		) (*CreateElicitationResponse, error) {
+		Elicitation: &ElicitationHandlers{Form: func(_ context.Context, _ *ClientConn, _ *CreateElicitationRequest, mode *ElicitationFormMode) (*CreateElicitationResponse, error) {
 			mode.RequestedSchema.Required = OptValue([]string{})
 			return &CreateElicitationResponse{Value: &ElicitationAcceptAction{
 				Content: OptValue(map[string]ElicitationContentValue{}),
@@ -304,13 +298,13 @@ func TestAFormHandlerCannotRewriteTheSchemaUsedToValidateItsAnswer(t *testing.T)
 		}},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	stream, _ := connectRawClient(t, client)
 	params := `{"message":"?","mode":"form","sessionId":"session",` +
 		`"requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}}`
 	if err := stream.Write(t.Context(), rawCall(7, methodElicitationCreate, params)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("stream.Write: %v", err)
 	}
 	if code := readRawErrorCode(t, stream); code != ErrorCodeInternalError {
 		t.Errorf("invalid answer returned %v, want internal error", code)
@@ -348,7 +342,7 @@ func assertPathError(t *testing.T, err error, want string) {
 func connectRawClient(t *testing.T, client *Client) (Connection, *ClientConn) {
 	t.Helper()
 	clientSide, agentSide := NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	stream, err := agentSide.Connect(ctx)
 	if err != nil {
@@ -393,10 +387,7 @@ func connectRawClient(t *testing.T, client *Client) (Connection, *ClientConn) {
 
 var errNotInitialize = newError(ErrorCodeInvalidRequest, "the client did not open with initialize")
 
-func denyingPermissionInternal(
-	context.Context, *ClientConn,
-	*RequestPermissionRequest,
-) (*RequestPermissionResponse, error) {
+func denyingPermissionInternal(context.Context, *ClientConn, *RequestPermissionRequest) (*RequestPermissionResponse, error) {
 	return &RequestPermissionResponse{Outcome: &RequestPermissionOutcomeCancelled{}}, nil
 }
 
@@ -410,13 +401,13 @@ func denyingPermissionInternal(
 func TestTheRecordedEditorCanBeElicitedFrom(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "zed", "terminal-and-cancellation.json"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.ReadFile: %v", err)
 	}
 	var transcript struct {
 		ClientToAgent []json.RawMessage `json:"clientToAgent"`
 	}
 	if err := json.Unmarshal(data, &transcript); err != nil {
-		t.Fatal(err)
+		t.Fatalf("json.Unmarshal: %v", err)
 	}
 
 	var peer Negotiated
@@ -464,11 +455,7 @@ func TestACompletionForAnUnknownElicitationIsIgnored(t *testing.T) {
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
 		Elicitation: &ElicitationHandlers{
-			URL: func(
-				context.Context, *ClientConn,
-				*CreateElicitationRequest,
-				*ElicitationURLMode,
-			) (*CreateElicitationResponse, error) {
+			URL: func(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode) (*CreateElicitationResponse, error) {
 				return &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, nil
 			},
 			Complete: func(_ context.Context, _ *ClientConn, notification *CompleteElicitationNotification) {
@@ -483,7 +470,7 @@ func TestACompletionForAnUnknownElicitationIsIgnored(t *testing.T) {
 	stream, conn := connectRawClient(t, client)
 	defer conn.Close() //nolint:errcheck // idempotent.
 
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 
 	// Never opened.
@@ -534,11 +521,7 @@ func TestAReusedOutstandingURLIDIsRefusedBeforeTheHandler(t *testing.T) {
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
 		Elicitation: &ElicitationHandlers{
-			URL: func(
-				context.Context, *ClientConn,
-				*CreateElicitationRequest,
-				*ElicitationURLMode,
-			) (*CreateElicitationResponse, error) {
+			URL: func(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode) (*CreateElicitationResponse, error) {
 				served++
 				return &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, nil
 			},
@@ -550,7 +533,7 @@ func TestAReusedOutstandingURLIDIsRefusedBeforeTheHandler(t *testing.T) {
 
 	stream, conn := connectRawClient(t, client)
 	defer conn.Close() //nolint:errcheck // idempotent.
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 
 	url := `{"message":"sign in","mode":"url","elicitationId":"same",` +
@@ -582,11 +565,7 @@ func TestAnUnencodableURLAcceptDoesNotKeepItsID(t *testing.T) {
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
 		Elicitation: &ElicitationHandlers{
-			URL: func(
-				context.Context, *ClientConn,
-				*CreateElicitationRequest,
-				*ElicitationURLMode,
-			) (*CreateElicitationResponse, error) {
+			URL: func(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode) (*CreateElicitationResponse, error) {
 				served++
 				if served == 1 {
 					var value *ElicitationContentValueString
@@ -604,7 +583,7 @@ func TestAnUnencodableURLAcceptDoesNotKeepItsID(t *testing.T) {
 
 	stream, conn := connectRawClient(t, client)
 	defer conn.Close() //nolint:errcheck // idempotent.
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 
 	url := `{"message":"sign in","mode":"url","elicitationId":"same",` +
@@ -638,11 +617,7 @@ func TestACompletionIsClosedEvenWithNoHandler(t *testing.T) {
 		SessionUpdate:     func(context.Context, *ClientConn, *SessionNotification) {},
 		RequestPermission: denyingPermissionInternal,
 		Elicitation: &ElicitationHandlers{
-			URL: func(
-				context.Context, *ClientConn,
-				*CreateElicitationRequest,
-				*ElicitationURLMode,
-			) (*CreateElicitationResponse, error) {
+			URL: func(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode) (*CreateElicitationResponse, error) {
 				return &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, nil
 			},
 		},
@@ -654,7 +629,7 @@ func TestACompletionIsClosedEvenWithNoHandler(t *testing.T) {
 	stream, conn := connectRawClient(t, client)
 	defer conn.Close() //nolint:errcheck // idempotent.
 
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 
 	url := `{"message":"sign in","mode":"url","elicitationId":"e-1",` +

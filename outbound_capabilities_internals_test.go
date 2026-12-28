@@ -42,19 +42,19 @@ func TestBooleanConfigurationIsGatedAtEveryAgentOutput(t *testing.T) {
 				},
 			})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("NewAgent: %v", err)
 			}
 			stream, conn := connectRawAgent(t, agent)
 			t.Cleanup(func() { _ = conn.Close() })
 			initialize, err := json.Marshal(InitializeRequest{ProtocolVersion: 1, ClientCapabilities: ClientCapabilities{Session: capability.session}})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("json.Marshal: %v", err)
 			}
 			if err := stream.Write(t.Context(), rawCall(1, methodInitialize, string(initialize))); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Write: %v", err)
 			}
 			if _, err := stream.Read(t.Context()); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Read: %v", err)
 			}
 			requests := []struct{ method, params string }{
 				{methodSessionNew, `{"cwd":"/workspace","mcpServers":[]}`},
@@ -65,11 +65,11 @@ func TestBooleanConfigurationIsGatedAtEveryAgentOutput(t *testing.T) {
 			for i, request := range requests {
 				t.Run(request.method, func(t *testing.T) {
 					if err := stream.Write(t.Context(), rawCall(i+2, request.method, request.params)); err != nil {
-						t.Fatal(err)
+						t.Fatalf("stream.Write: %v", err)
 					}
 					message, err := stream.Read(t.Context())
 					if err != nil {
-						t.Fatal(err)
+						t.Fatalf("stream.Read: %v", err)
 					}
 					response, ok := message.(*jsonrpc.Response)
 					if !ok {
@@ -97,13 +97,13 @@ func TestBooleanConfigurationIsGatedAtEveryAgentOutput(t *testing.T) {
 				}
 				message, err := stream.Read(t.Context())
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("stream.Read: %v", err)
 				}
 				if update, ok := message.(*jsonrpc.Request); !ok || update.Method != methodSessionUpdate {
 					t.Fatalf("read %T, want session/update", message)
 				}
 				if err := <-result; err != nil {
-					t.Fatal(err)
+					t.Fatalf("Update: %v", err)
 				}
 			})
 		})
@@ -128,13 +128,13 @@ func TestSessionUpdatesRequireTheirSpecificClientCapabilities(t *testing.T) {
 			t.Cleanup(func() { _ = conn.Close() })
 			initialize, err := json.Marshal(InitializeRequest{ProtocolVersion: 1, ClientCapabilities: ClientCapabilities{Session: capability.session}})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("json.Marshal: %v", err)
 			}
 			if err := stream.Write(t.Context(), rawCall(1, methodInitialize, string(initialize))); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Write: %v", err)
 			}
 			if _, err := stream.Read(t.Context()); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Read: %v", err)
 			}
 			updates := []struct {
 				name      string

@@ -32,7 +32,7 @@ func TestURLCreateDecisionIsVisibleDuringItsResponseWrite(t *testing.T) {
 				`{"message":"sign in","mode":"url","url":"https://example.invalid/","elicitationId":"page","sessionId":"s"}`)
 			call, err := conn.requests.accept(t.Context(), request)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("requests.accept: %v", err)
 			}
 			conn.deliverCall(call)
 			response := (<-stream.observed).(*jsonrpc.Response)
@@ -95,7 +95,7 @@ func TestCallerCancellationStillObservesAStateOwningResponse(t *testing.T) {
 	elicitations := newURLElicitations(1)
 	reservation, err := elicitations.reserve("late")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("elicitations.reserve: %v", err)
 	}
 
 	life := newLifetime()
@@ -114,10 +114,10 @@ func TestCallerCancellationStillObservesAStateOwningResponse(t *testing.T) {
 		abandon: func() { reservation.finish(false) },
 	})
 	if beginErr != nil {
-		t.Fatal(beginErr)
+		t.Fatalf("calls.begin: %v", beginErr)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := l.await(ctx, call); !errors.Is(err, context.Canceled) {
 		t.Fatalf("await returned %v, want context cancellation", err)
@@ -133,7 +133,7 @@ func TestAStaleCompletionCannotChangeAReusedID(t *testing.T) {
 
 	first, err := elicitations.reserve("same")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("elicitations.reserve: %v", err)
 	}
 	first.finish(true)
 	stale, ok := elicitations.beginCompletion("same")
@@ -144,7 +144,7 @@ func TestAStaleCompletionCannotChangeAReusedID(t *testing.T) {
 
 	second, err := elicitations.reserve("same")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("elicitations.reserve: %v", err)
 	}
 	second.finish(true)
 	stale.finish(true)

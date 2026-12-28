@@ -44,7 +44,7 @@ func TestAnOpenedSessionIsAnnouncedAfterTheAnswerThatOpensIt(t *testing.T) {
 			}
 			var notification acp.SessionNotification
 			if err := json.Unmarshal(update.Params, &notification); err != nil {
-				t.Fatal(err)
+				t.Fatalf("json.Unmarshal: %v", err)
 			}
 			if notification.SessionID != test.session {
 				t.Errorf("the announcement names %q, want %q", notification.SessionID, test.session)
@@ -110,21 +110,12 @@ func TestASlowAnnouncementDoesNotHoldItsRequestsPlace(t *testing.T) {
 // openingAgent opens "created" from session/new and serves load and resume for
 // any stored session, announcing each one it opens. newSession and opened
 // replace those defaults when set.
-func openingAgent(
-	t *testing.T,
-	newSession func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error),
-	opened func(context.Context, *acp.AgentSession),
-) *acp.Agent {
+func openingAgent(t *testing.T, newSession func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error), opened func(context.Context, *acp.AgentSession)) *acp.Agent {
 	t.Helper()
 	return openingAgentWith(t, acp.Limits{}, newSession, opened)
 }
 
-func openingAgentWith(
-	t *testing.T,
-	limits acp.Limits,
-	newSession func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error),
-	opened func(context.Context, *acp.AgentSession),
-) *acp.Agent {
+func openingAgentWith(t *testing.T, limits acp.Limits, newSession func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error), opened func(context.Context, *acp.AgentSession)) *acp.Agent {
 	t.Helper()
 	if newSession == nil {
 		newSession = func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {

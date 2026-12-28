@@ -32,7 +32,7 @@ func TestAnAnswerAlreadyReadBeatsTheEndOfTheStream(t *testing.T) {
 		client := testClient(t)
 		transport := &answerThenEOF{}
 
-		conn, err := client.Connect(context.Background(), transport)
+		conn, err := client.Connect(t.Context(), transport)
 		if err != nil {
 			t.Fatalf("Connect: %v", err)
 		}
@@ -118,12 +118,12 @@ func TestACancelledCallDoesNotWaitForThePeerToBeTold(t *testing.T) {
 		client := testClient(t)
 		transport := &blockingCancelWrites{released: make(chan struct{})}
 
-		conn, err := client.Connect(context.Background(), transport)
+		conn, err := client.Connect(t.Context(), transport)
 		if err != nil {
 			t.Fatalf("Connect: %v", err)
 		}
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		returned := make(chan error, 1)
 		go func() {
 			returned <- conn.Call(ctx, "_vendor.example/slow", nil, nil)
@@ -151,14 +151,14 @@ func TestACancelledCallDoesNotWaitForThePeerToBeTold(t *testing.T) {
 
 func TestAnAlreadyCancelledCallDoesNotEndTheConnection(t *testing.T) {
 	session := connectAndOpen(t, testClient(t), testAgent(t, nil))
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := session.Conn().Call(ctx, "_vendor.example/cancelled", nil, nil); !errors.Is(
 		err, context.Canceled,
 	) {
 		t.Fatalf("Call returned %v, want context.Canceled", err)
 	}
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("the next turn failed after a call that never reached the transport: %v", err)
 	}
 }

@@ -27,7 +27,7 @@ func TestPermissionResponseMustSelectAnOfferedOption(t *testing.T) {
 				},
 			})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("NewClient: %v", err)
 			}
 			result := make(chan error, 1)
 			agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
@@ -40,7 +40,7 @@ func TestPermissionResponseMustSelectAnOfferedOption(t *testing.T) {
 			})
 			session := connectAndOpen(t, client, agent)
 			if _, err := promptAndWait(t.Context(), session, nil); err != nil {
-				t.Fatal(err)
+				t.Fatalf("promptAndWait: %v", err)
 			}
 			var failure *acp.Error
 			if err := <-result; !errors.As(err, &failure) || failure.Code != acp.ErrorCodeInternalError {
@@ -60,7 +60,7 @@ func TestPermissionOptionsRejectDuplicateIdentitiesBeforeDelivery(t *testing.T) 
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	result := make(chan error, 1)
 	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
@@ -76,7 +76,7 @@ func TestPermissionOptionsRejectDuplicateIdentitiesBeforeDelivery(t *testing.T) 
 	})
 	session := connectAndOpen(t, client, agent)
 	if _, err := promptAndWait(t.Context(), session, nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("promptAndWait: %v", err)
 	}
 	if err := <-result; err == nil || !strings.Contains(err.Error(), "offered more than once") {
 		t.Errorf("duplicate permission options = %v, want a local refusal naming the duplicate", err)

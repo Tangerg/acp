@@ -11,7 +11,7 @@ func TestClosedConnectionsLeaveTheirRegistryWithoutEnumeration(t *testing.T) {
 		RequestPermission: denyingPermissionInternal,
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	agent, err := NewAgent(&AgentConfig{
 		NewSession: func(context.Context, *AgentConn, *NewSessionRequest) (*NewSessionResponse, error) {
@@ -22,27 +22,27 @@ func TestClosedConnectionsLeaveTheirRegistryWithoutEnumeration(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	for range 16 {
 		clientTransport, agentTransport := NewInMemoryTransports()
 		agentConn, err := agent.Connect(t.Context(), agentTransport)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("agent.Connect: %v", err)
 		}
 		clientConn, err := client.Connect(t.Context(), clientTransport)
 		if err != nil {
 			_ = agentConn.Close()
-			t.Fatal(err)
+			t.Fatalf("client.Connect: %v", err)
 		}
 		if err := clientConn.Close(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("clientConn.Close: %v", err)
 		}
 		if err := clientConn.Wait(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("clientConn.Wait: %v", err)
 		}
 		if err := agentConn.Wait(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("agentConn.Wait: %v", err)
 		}
 	}
 	client.conns.mu.Lock()

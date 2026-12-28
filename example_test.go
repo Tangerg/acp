@@ -33,11 +33,7 @@ func Example() {
 			return &acp.NewSessionResponse{SessionID: "session-1"}, nil
 		},
 
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			request *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(ctx context.Context, session *acp.AgentSession, request *acp.PromptRequest) (*acp.PromptResponse, error) {
 			asked, ok := request.Prompt[0].(*acp.TextContent)
 			if !ok {
 				return nil, errors.New("this agent only understands text")
@@ -105,9 +101,7 @@ func Example() {
 			}
 		},
 
-		RequestPermission: func(
-			_ context.Context, _ *acp.ClientConn, request *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(_ context.Context, _ *acp.ClientConn, request *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			title, _ := request.ToolCall.Title.Get()
 			fmt.Println("permission:", title)
 			// A real client puts this in front of the user and waits.
@@ -175,11 +169,7 @@ func ExamplePromptTurn_Cancel() {
 			return &acp.NewSessionResponse{SessionID: "session-1"}, nil
 		},
 
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 			<-ctx.Done()
 			reason := "the connection ended"
 			if errors.Is(context.Cause(ctx), acp.ErrTurnCancelled) {
@@ -213,9 +203,7 @@ func ExamplePromptTurn_Cancel() {
 				}
 			}
 		},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 	})
@@ -294,9 +282,7 @@ func ExampleClientConn_Authenticate() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 	})
@@ -346,11 +332,7 @@ func ExampleAgentSession_CreateTerminal() {
 		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 			return &acp.NewSessionResponse{SessionID: "session-1"}, nil
 		},
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 			terminal, _, err := session.CreateTerminal(ctx, &acp.CreateTerminalParams{
 				Command: "go",
 				Args:    []string{"test", "./..."},
@@ -385,9 +367,7 @@ func ExampleAgentSession_CreateTerminal() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 
@@ -399,9 +379,7 @@ func ExampleAgentSession_CreateTerminal() {
 				fmt.Println("running:", request.Command, strings.Join(request.Args, " "))
 				return &acp.CreateTerminalResponse{TerminalID: "terminal-1"}, nil
 			},
-			WaitForExit: func(
-				context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				return &acp.WaitForTerminalExitResponse{ExitCode: acp.OptValue[uint32](0)}, nil
 			},
 			Output: func(context.Context, *acp.ClientConn, *acp.TerminalOutputRequest) (*acp.TerminalOutputResponse, error) {
@@ -481,9 +459,7 @@ func ExampleClientConn_Call() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 	})
@@ -580,9 +556,7 @@ func ExampleAgentSession_CreateElicitation() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 
@@ -590,10 +564,7 @@ func ExampleAgentSession_CreateElicitation() {
 		// else. An agent asking for a URL elicitation is refused before it is sent,
 		// because this client never said it could show a page.
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				_ context.Context, _ *acp.ClientConn, request *acp.CreateElicitationRequest,
-				mode *acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(_ context.Context, _ *acp.ClientConn, request *acp.CreateElicitationRequest, mode *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				fmt.Println("asking:", request.Message)
 				if scope, ok := mode.Value.(*acp.ElicitationSessionScope); ok {
 					fmt.Println("within session:", scope.SessionID)
@@ -622,11 +593,7 @@ func ExampleAgentSession_CreateElicitation() {
 		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 			return &acp.NewSessionResponse{SessionID: "session-1"}, nil
 		},
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 			// No scope here: this session is the scope, and CreateElicitation fills
 			// it in. ToolCallID would tie it to one tool call within the session.
 			answer, elicitErr := session.CreateElicitation(ctx, acp.NewFormElicitation("which branch should I push to?", acp.ElicitationSchema{
@@ -707,31 +674,19 @@ func ExampleClientSession_SetConfigOption() {
 	}
 
 	agent, err := acp.NewAgent(&acp.AgentConfig{
-		NewSession: func(
-			context.Context,
-			*acp.AgentConn,
-			*acp.NewSessionRequest,
-		) (*acp.NewSessionResponse, error) {
+		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 			return &acp.NewSessionResponse{
 				SessionID:     "session-1",
 				ConfigOptions: acp.OptValue(options("fast")),
 			}, nil
 		},
-		Prompt: func(
-			context.Context,
-			*acp.AgentSession,
-			*acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
 			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 		},
 
 		// Setting this advertises nothing: config options are gated by data rather
 		// than by a capability, so an agent that offers none simply returns none.
-		SetConfigOption: func(
-			_ context.Context,
-			_ *acp.AgentSession,
-			request *acp.SetSessionConfigOptionRequest,
-		) (*acp.SetSessionConfigOptionResponse, error) {
+		SetConfigOption: func(_ context.Context, _ *acp.AgentSession, request *acp.SetSessionConfigOptionRequest) (*acp.SetSessionConfigOptionResponse, error) {
 			chosen, ok := request.Value.(*acp.SetSessionConfigOptionRequestValueID)
 			if !ok {
 				return nil, errors.New("this agent offers only select options")
@@ -746,9 +701,7 @@ func ExampleClientSession_SetConfigOption() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 	})
@@ -817,48 +770,28 @@ func ExampleClientConn_ResumeSession() {
 	stored := map[acp.SessionID]string{"session-1": "/work"}
 
 	agent, err := acp.NewAgent(&acp.AgentConfig{
-		NewSession: func(
-			context.Context,
-			*acp.AgentConn,
-			*acp.NewSessionRequest,
-		) (*acp.NewSessionResponse, error) {
+		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 			return &acp.NewSessionResponse{SessionID: "session-1"}, nil
 		},
-		Prompt: func(
-			context.Context,
-			*acp.AgentSession,
-			*acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
 			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 		},
 
 		// Each of the three advertises itself by being set.
-		ListSessions: func(
-			_ context.Context,
-			_ *acp.AgentConn,
-			_ *acp.ListSessionsRequest,
-		) (*acp.ListSessionsResponse, error) {
+		ListSessions: func(_ context.Context, _ *acp.AgentConn, _ *acp.ListSessionsRequest) (*acp.ListSessionsResponse, error) {
 			listed := make([]acp.SessionInfo, 0, len(stored))
 			for id, cwd := range stored {
 				listed = append(listed, acp.SessionInfo{SessionID: id, Cwd: cwd})
 			}
 			return &acp.ListSessionsResponse{Sessions: listed}, nil
 		},
-		ResumeSession: func(
-			_ context.Context,
-			session *acp.AgentSession,
-			_ *acp.ResumeSessionRequest,
-		) (*acp.ResumeSessionResponse, error) {
+		ResumeSession: func(_ context.Context, session *acp.AgentSession, _ *acp.ResumeSessionRequest) (*acp.ResumeSessionResponse, error) {
 			if _, known := stored[session.ID()]; !known {
 				return nil, &acp.Error{Code: acp.ErrorCodeResourceNotFound, Message: string(session.ID())}
 			}
 			return &acp.ResumeSessionResponse{}, nil
 		},
-		DeleteSession: func(
-			_ context.Context,
-			session *acp.AgentSession,
-			_ *acp.DeleteSessionRequest,
-		) (*acp.DeleteSessionResponse, error) {
+		DeleteSession: func(_ context.Context, session *acp.AgentSession, _ *acp.DeleteSessionRequest) (*acp.DeleteSessionResponse, error) {
 			delete(stored, session.ID())
 			return &acp.DeleteSessionResponse{}, nil
 		},
@@ -869,9 +802,7 @@ func ExampleClientConn_ResumeSession() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 	})
@@ -947,18 +878,10 @@ func ExampleTransport() {
 	watched := &countingTransport{inner: clientSide}
 
 	agent, err := acp.NewAgent(&acp.AgentConfig{
-		NewSession: func(
-			context.Context,
-			*acp.AgentConn,
-			*acp.NewSessionRequest,
-		) (*acp.NewSessionResponse, error) {
+		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 			return &acp.NewSessionResponse{SessionID: "session-1"}, nil
 		},
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 			if err := session.Update(ctx, &acp.SessionUpdateParams{
 				Update: &acp.AgentMessageChunk{
 					Content: &acp.TextContent{Text: "done"},
@@ -975,9 +898,7 @@ func ExampleTransport() {
 
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-		RequestPermission: func(
-			context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			return nil, errors.New("this example asks for nothing")
 		},
 	})
@@ -1042,9 +963,9 @@ func (c *countingConnection) Read(ctx context.Context) (jsonrpc.Message, error) 
 	return message, err
 }
 
-// The counter is atomic because this is called from every goroutine that sends,
-// and delegating is what keeps the ctx.Err promise: a wrapper that substituted its
-// own error would tell the connection a partly written message was never
+// Write counts with an atomic because every goroutine that sends calls it. It
+// returns the inner error as it is, which keeps the ctx.Err promise: a wrapper that
+// substituted its own would tell the connection a partly written message was never
 // committed.
 func (c *countingConnection) Write(ctx context.Context, message jsonrpc.Message) error {
 	if err := c.inner.Write(ctx, message); err != nil {

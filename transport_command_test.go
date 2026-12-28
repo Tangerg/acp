@@ -48,7 +48,7 @@ func TestCommandShutdownJoinsInheritedDiagnosticPipes(t *testing.T) {
 				Command: cmd, TerminationGrace: grace,
 			}).Connect(t.Context())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("Connect: %v", err)
 			}
 			t.Cleanup(func() { _ = stream.Close() })
 			if _, err := stream.Read(t.Context()); !errors.Is(err, io.EOF) {
@@ -77,7 +77,7 @@ func TestCommandShutdownReportsDiagnosticWriteFailure(t *testing.T) {
 			cmd.Stderr = failingDiagnosticWriter{err: want}
 			stream, err := acp.NewCommandTransport(&acp.CommandConfig{Command: cmd}).Connect(t.Context())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("Connect: %v", err)
 			}
 			t.Cleanup(func() { _ = stream.Close() })
 			closed := make(chan error, 2)
@@ -110,7 +110,7 @@ func TestCommandShutdownPreservesDiagnosticPipelineExitFailure(t *testing.T) {
 	cmd.Stderr = failingDiagnosticWriter{err: want}
 	stream, err := acp.NewCommandTransport(&acp.CommandConfig{Command: cmd, TerminationGrace: time.Second}).Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Connect: %v", err)
 	}
 	got := stream.Close()
 	if cmd.ProcessState == nil || !cmd.ProcessState.Success() {

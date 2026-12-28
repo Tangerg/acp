@@ -20,11 +20,11 @@ func TestFormPropertyNamesSurviveWireEncoding(t *testing.T) {
 	}
 	encoded, err := json.Marshal(schema)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("json.Marshal: %v", err)
 	}
 	var decoded acp.ElicitationSchema
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
-		t.Fatal(err)
+		t.Fatalf("json.Unmarshal: %v", err)
 	}
 	if _, ok := decoded.Properties["field�"]; !ok {
 		t.Fatalf("lost the Unicode property in %s", encoded)
@@ -48,7 +48,7 @@ func TestAnInvalidFormSchemaNeverReachesThePeer(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	var elicitationErr error
 	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
@@ -62,7 +62,7 @@ func TestAnInvalidFormSchemaNeverReachesThePeer(t *testing.T) {
 	})
 	session := connectAndOpen(t, client, agent)
 	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("promptAndWait: %v", err)
 	}
 	if elicitationErr == nil || !strings.Contains(elicitationErr.Error(), "invalid elicitation schema") {
 		t.Errorf("invalid local schema returned %v", elicitationErr)
@@ -82,10 +82,7 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				_ context.Context, _ *acp.ClientConn, request *acp.CreateElicitationRequest,
-				mode *acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(_ context.Context, _ *acp.ClientConn, request *acp.CreateElicitationRequest, mode *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				sawMessage = request.Message
 				sawScope = mode.Value
 				return &acp.CreateElicitationResponse{
@@ -104,11 +101,7 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 
 	var answer *acp.CreateElicitationResponse
 	var elicitErr error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		schema := formSchema()
 		form := acp.NewFormElicitation("which branch?", schema)
 		// The constructor owns the form sent on the wire.
@@ -119,7 +112,7 @@ func TestAFormElicitationReachesTheUserAndAnswers(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -176,7 +169,7 @@ func TestAcceptedFormValidatesOnlySubmittedContent(t *testing.T) {
 				}},
 			})
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("NewClient: %v", err)
 			}
 			var answer *acp.CreateElicitationResponse
 			var askErr error
@@ -188,7 +181,7 @@ func TestAcceptedFormValidatesOnlySubmittedContent(t *testing.T) {
 			})
 			session := connectAndOpen(t, client, agent)
 			if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
-				t.Fatal(err)
+				t.Fatalf("promptAndWait: %v", err)
 			}
 			if test.invalid {
 				if !errors.Is(askErr, &acp.Error{Code: acp.ErrorCodeInternalError}) {
@@ -197,7 +190,7 @@ func TestAcceptedFormValidatesOnlySubmittedContent(t *testing.T) {
 				return
 			}
 			if askErr != nil {
-				t.Fatal(askErr)
+				t.Fatalf("CreateElicitation: %v", askErr)
 			}
 			accepted, ok := answer.Value.(*acp.ElicitationAcceptAction)
 			if !ok || accepted.Content.IsNull() != test.content.IsNull() || accepted.Content.IsZero() != test.content.IsZero() {

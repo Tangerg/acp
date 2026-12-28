@@ -38,7 +38,7 @@ func TestABacklogPastItsBoundEndsTheConnection(t *testing.T) {
 	stream, agentConn := connectRawAgent(t, agent)
 	defer agentConn.Close() //nolint:errcheck // idempotent.
 
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 	handshakeRaw(ctx, t, stream)
 
@@ -102,7 +102,7 @@ func TestManySessionsDoNotEndTheConnection(t *testing.T) {
 func TestAZeroLimitTakesItsDefault(t *testing.T) {
 	resolved, err := (Limits{QueuedDeliveries: 7}).resolve()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("resolve: %v", err)
 	}
 
 	if resolved.QueuedDeliveries != 7 {

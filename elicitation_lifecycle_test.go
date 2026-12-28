@@ -21,10 +21,7 @@ func TestAURLElicitationIsFinishedByItsCompletion(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			URL: func(
-				_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest,
-				mode *acp.ElicitationURLMode,
-			) (*acp.CreateElicitationResponse, error) {
+			URL: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest, mode *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 				accepted <- mode.ElicitationID
 				return &acp.CreateElicitationResponse{
 					Value: &acp.ElicitationAcceptAction{},
@@ -40,11 +37,7 @@ func TestAURLElicitationIsFinishedByItsCompletion(t *testing.T) {
 	}
 
 	var elicitErr, completeErr error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		_, elicitErr = session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", "elicit-1", "https://example.invalid/sign-in"))
 		if elicitErr == nil {
 			completeErr = session.Conn().CompleteElicitation(ctx, &acp.CompleteElicitationNotification{
@@ -55,7 +48,7 @@ func TestAURLElicitationIsFinishedByItsCompletion(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -79,10 +72,7 @@ func TestOnlyAnAcceptedURLElicitationBecomesOutstanding(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			URL: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationURLMode,
-			) (*acp.CreateElicitationResponse, error) {
+			URL: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 				handled++
 				var action acp.CreateElicitationResponseValue
 				switch handled {
@@ -103,11 +93,7 @@ func TestOnlyAnAcceptedURLElicitationBecomesOutstanding(t *testing.T) {
 	}
 
 	var createErrors, completionErrors []error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		params := acp.NewURLElicitation("sign in", "reusable", "https://example.invalid/sign-in")
 		for range 3 {
 			_, createErr := session.CreateElicitation(ctx, params)
@@ -131,7 +117,7 @@ func TestOnlyAnAcceptedURLElicitationBecomesOutstanding(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	for i, err := range createErrors {
@@ -163,10 +149,7 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			URL: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationURLMode,
-			) (*acp.CreateElicitationResponse, error) {
+			URL: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 				accepted <- struct{}{}
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 			},
@@ -182,11 +165,7 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 	}
 
 	var reused, unopened, afterCompleting, secondCompletion error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		conn := session.Conn()
 		if _, err := session.CreateElicitation(ctx, page("e-1")); err != nil {
 			return nil, err
@@ -210,7 +189,7 @@ func TestAURLElicitationIdentifierIsUniqueWhileItIsOutstanding(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -241,9 +220,7 @@ func TestOutstandingURLBoundRetainsOnlyAcceptedInteractions(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			URL: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest,
-				page *acp.ElicitationURLMode,
-			) (*acp.CreateElicitationResponse, error) {
+			URL: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest, page *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 				if page.ElicitationID == "declined" {
 					return &acp.CreateElicitationResponse{Value: &acp.CreateElicitationResponseDecline{}}, nil
 				}
@@ -255,7 +232,7 @@ func TestOutstandingURLBoundRetainsOnlyAcceptedInteractions(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	opened := make(chan *acp.AgentSession, 1)
 	agent := openingAgentWith(t, limit, openTestSession, func(_ context.Context, session *acp.AgentSession) {

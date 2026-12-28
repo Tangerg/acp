@@ -15,12 +15,12 @@ func TestWorkspaceKeepsSymlinksInsideItsRoot(t *testing.T) {
 	outside := t.TempDir()
 	target := filepath.Join(outside, "secret.txt")
 	if err := os.WriteFile(target, []byte("private"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 	root := t.TempDir()
 	place, err := openWorkspace(root)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("openWorkspace: %v", err)
 	}
 	defer func() { _ = place.root.Close() }()
 
@@ -38,7 +38,7 @@ func TestWorkspaceKeepsSymlinksInsideItsRoot(t *testing.T) {
 				if runtime.GOOS == "windows" {
 					t.Skipf("symlinks unavailable in this Windows environment: %v", err)
 				}
-				t.Fatal(err)
+				t.Fatalf("os.Symlink: %v", err)
 			}
 			path := filepath.Join(link, test.file)
 			if _, err := place.readTextFile(t.Context(), nil, &acp.ReadTextFileRequest{Path: path}); err == nil {
@@ -59,12 +59,12 @@ func TestWorkspaceReadsAndWritesOnlyLocalPaths(t *testing.T) {
 	root := t.TempDir()
 	place, err := openWorkspace(root)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("openWorkspace: %v", err)
 	}
 	defer func() { _ = place.root.Close() }()
 	path := filepath.Join(root, "notes.txt")
 	if _, err := place.writeTextFile(t.Context(), nil, &acp.WriteTextFileRequest{Path: path, Content: "one\ntwo\n"}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("place.writeTextFile: %v", err)
 	}
 	read, err := place.readTextFile(t.Context(), nil, &acp.ReadTextFileRequest{Path: path, Line: acp.OptValue(uint32(2))})
 	if err != nil || read.Content != "two\n" {
@@ -81,7 +81,7 @@ func TestWorkspaceDoesNotCallEveryReadErrorMissing(t *testing.T) {
 	root := t.TempDir()
 	place, err := openWorkspace(root)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("openWorkspace: %v", err)
 	}
 	defer func() { _ = place.root.Close() }()
 	_, err = place.readTextFile(t.Context(), nil, &acp.ReadTextFileRequest{Path: filepath.Join(root, "missing")})

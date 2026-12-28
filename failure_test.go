@@ -33,7 +33,7 @@ func TestAResponseThatCannotBeWrittenEndsTheConnection(t *testing.T) {
 			`"params":{"cwd":"/w","mcpServers":[]}}`},
 	}
 
-	conn, err := testAgent(t, nil).Connect(context.Background(), transport)
+	conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 	if err != nil {
 		t.Fatalf("Agent.Connect: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestATransportThatCannotBeClosedIsReported(t *testing.T) {
 	// Nothing is read or written: the connection is closed as soon as it opens.
 	transport := &failingTransport{closeErr: failure}
 
-	conn, err := testAgent(t, nil).Connect(context.Background(), transport)
+	conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 	if err != nil {
 		t.Fatalf("Agent.Connect: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestAResponseWriteThatTimesOutEndsTheConnection(t *testing.T) {
 				`"params":{"cwd":"/w","mcpServers":[]}}`},
 		}
 
-		conn, err := testAgent(t, nil).Connect(context.Background(), transport)
+		conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 		if err != nil {
 			t.Fatalf("Agent.Connect: %v", err)
 		}
@@ -119,7 +119,7 @@ func TestAClosedOutputWithABlockedInputEndsTheConnection(t *testing.T) {
 		failure: acp.ErrConnectionClosed,
 	}
 
-	conn, err := testAgent(t, nil).Connect(context.Background(), transport)
+	conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 	if err != nil {
 		t.Fatalf("Agent.Connect: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestAClosedOutputWithABlockedInputEndsTheConnection(t *testing.T) {
 
 	failed := make(chan error, 1)
 	go func() {
-		failed <- conn.Notify(context.Background(), "_vendor.example/thing", nil)
+		failed <- conn.Notify(t.Context(), "_vendor.example/thing", nil)
 	}()
 
 	select {
@@ -160,17 +160,17 @@ func TestACallerDeadlineBeforeCommitDoesNotEndTheConnection(t *testing.T) {
 					succeed:                  1,
 					succeedAfterContextError: true,
 				}
-				conn, err := testAgent(t, nil).Connect(context.Background(), transport)
+				conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 				if err != nil {
 					t.Fatalf("Agent.Connect: %v", err)
 				}
 
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()
 				if err := operation(ctx, conn); !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatalf("operation reported %v, want its write deadline", err)
 				}
-				if err := conn.Notify(context.Background(), "_vendor.example/after", nil); err != nil {
+				if err := conn.Notify(t.Context(), "_vendor.example/after", nil); err != nil {
 					t.Fatalf("the next write failed after a message that was never committed: %v", err)
 				}
 				if err := conn.Close(); err != nil {
@@ -192,12 +192,12 @@ func TestAWrappedCallerDeadlineEndsTheConnection(t *testing.T) {
 			succeed:     1,
 			wrapContext: true,
 		}
-		conn, err := testAgent(t, nil).Connect(context.Background(), transport)
+		conn, err := testAgent(t, nil).Connect(t.Context(), transport)
 		if err != nil {
 			t.Fatalf("Agent.Connect: %v", err)
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		if err := conn.Notify(ctx, "_vendor.example/thing", nil); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("Notify reported %v, want its write deadline", err)

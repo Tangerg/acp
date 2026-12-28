@@ -30,7 +30,7 @@ func TestCancellationAppliesToResponseEncodingFailures(t *testing.T) {
 			conn.transport = stream
 			call, err := conn.requests.accept(t.Context(), inboundFor(jsonrpc.Int64ID(1)))
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("requests.accept: %v", err)
 			}
 			defer call.finish()
 			if test.cancelled {
@@ -52,7 +52,7 @@ func TestCancellationAppliesToResponseEncodingFailures(t *testing.T) {
 			}
 			var result PromptResponse
 			if err := json.Unmarshal(response.Result, &result); err != nil {
-				t.Fatal(err)
+				t.Fatalf("json.Unmarshal: %v", err)
 			}
 			if result.StopReason != StopReasonEndTurn {
 				t.Fatalf("stop reason = %s, want the handler's valid result", result.StopReason)
@@ -71,7 +71,7 @@ func TestAnAutomaticResponseRetainsItsRequestUntilTheWriteSettles(t *testing.T) 
 		defer cancel()
 		call, err := conn.requests.accept(ctx, request)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("requests.accept: %v", err)
 		}
 		conn.deliverCall(call)
 		<-barrier.entered
@@ -91,7 +91,7 @@ func TestAnAnsweredRequestRetainsOnlyItsOwnHandlerWork(t *testing.T) {
 	id := jsonrpc.Int64ID(1)
 	first, err := requests.accept(t.Context(), inboundFor(id))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("requests.accept: %v", err)
 	}
 	if _, claimed := first.claim(); !claimed {
 		t.Fatal("first answer was not claimed")
@@ -131,7 +131,7 @@ func TestAReceivedResponseMakesItsWireIDReusableBeforeWriteReturns(t *testing.T)
 		id := jsonrpc.Int64ID(1)
 		first, err := conn.requests.accept(t.Context(), inboundFor(id))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("requests.accept: %v", err)
 		}
 		written := make(chan bool, 1)
 		go func() {
@@ -182,7 +182,7 @@ func TestSessionOpenedSurvivesDeliveryEndingDuringItsSuccessfulWrite(t *testing.
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	stream := &observedResponseStream{observed: make(chan jsonrpc.Message), resume: make(chan struct{})}
 	conn := newAgentConn(agent, stream)
@@ -196,7 +196,7 @@ func TestSessionOpenedSurvivesDeliveryEndingDuringItsSuccessfulWrite(t *testing.
 	<-conn.done()
 	close(stream.resume)
 	if err := conn.Wait(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("conn.Wait: %v", err)
 	}
 	if response.Error != nil {
 		t.Fatalf("session/new failed: %s", response.Error)

@@ -79,9 +79,7 @@ func TestARequestMethodSentAsANotificationIsDropped(t *testing.T) {
 			Output: func(context.Context, *acp.ClientConn, *acp.TerminalOutputRequest) (*acp.TerminalOutputResponse, error) {
 				return &acp.TerminalOutputResponse{}, nil
 			},
-			WaitForExit: func(
-				context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				return &acp.WaitForTerminalExitResponse{}, nil
 			},
 			Kill: func(context.Context, *acp.ClientConn, *acp.KillTerminalRequest) (*acp.KillTerminalResponse, error) {
@@ -207,7 +205,7 @@ func TestDiscardingAnExtensionResultStillChecksThePayload(t *testing.T) {
 			go func() { done <- conn.Call(ctx, "_discard", nil, nil) }()
 			test.response.ID = readRaw(ctx, t, stream).(*jsonrpc.Request).ID
 			if err := stream.Write(ctx, &test.response); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Write: %v", err)
 			}
 			err := <-done
 			if (err == nil) != test.valid {
@@ -226,7 +224,7 @@ func rawClientFor(t *testing.T, agent *acp.Agent) (acp.Connection, context.Conte
 	t.Helper()
 
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	t.Cleanup(cancel)
 
 	conn, err := agent.Connect(ctx, agentSide)
@@ -269,15 +267,11 @@ func rawAgentWithWrites(t *testing.T, client *acp.Client, before beforeWrite) (*
 // rawAgentPending is rawAgentFor stopped one step earlier: the client is
 // connecting and its handshake is unanswered, which is the only window in which a
 // test can send it something it must refuse.
-func rawAgentPending(
-	t *testing.T,
-	client *acp.Client,
-	before beforeWrite,
-) (acp.Connection, <-chan connectResult, context.Context) {
+func rawAgentPending(t *testing.T, client *acp.Client, before beforeWrite) (acp.Connection, <-chan connectResult, context.Context) {
 	t.Helper()
 
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	t.Cleanup(cancel)
 
 	stream, err := agentSide.Connect(ctx)
@@ -421,13 +415,7 @@ func initializeRaw(ctx context.Context, t *testing.T, stream acp.Connection) {
 }
 
 // roundTrip sends one hand-built request and reads the answer to it.
-func roundTrip(
-	ctx context.Context,
-	t *testing.T,
-	stream acp.Connection,
-	id int64,
-	method, params string,
-) *jsonrpc.Response {
+func roundTrip(ctx context.Context, t *testing.T, stream acp.Connection, id int64, method, params string) *jsonrpc.Response {
 	t.Helper()
 
 	writeRaw(ctx, t, stream, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`,

@@ -36,42 +36,65 @@ const (
 }}`
 )
 
-func TestSchemaGenerator(t *testing.T) {
-	tool := filepath.Join(t.TempDir(), "schemagen.exe")
+// generatorInputs are the files the baseline module is generated from.
+var generatorInputs = map[string]string{
+	"schema/schema.json":     schema,
+	"schema/manifest.json":   manifest,
+	"schema/meta.json":       methods,
+	"schema/provenance.json": `{"schema":{"tag":"test"}}`,
+}
+
+// A generator is the built command and a module it has generated.
+type generator struct {
+	tool     string
+	baseline string
+}
+
+func newGenerator(t *testing.T) generator {
+	t.Helper()
+	g := generator{tool: filepath.Join(t.TempDir(), "schemagen.exe"), baseline: t.TempDir()}
 	//nolint:gosec // G204: the output is this test's private temporary executable.
-	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", tool, ".").CombinedOutput(); err != nil {
+	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", g.tool, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build schemagen: %v\n%s", err, output)
 	}
-	run := func(t *testing.T, root string, flags ...string) (string, error) {
-		t.Helper()
-		args := append([]string{"-root", root}, flags...)
-		//nolint:gosec // G204: run the binary built above against this test's local schema inputs.
-		out, err := exec.CommandContext(t.Context(), tool, args...).CombinedOutput()
-		return string(out), err
+	if err := os.Mkdir(filepath.Join(g.baseline, "schema"), 0o700); err != nil {
+		t.Fatalf("os.Mkdir: %v", err)
 	}
-
-	baseline := t.TempDir()
-	if err := os.Mkdir(filepath.Join(baseline, "schema"), 0o700); err != nil {
-		t.Fatal(err)
+	for path, input := range generatorInputs {
+		writeFile(t, g.baseline, path, input)
 	}
-	inputs := map[string]string{
-		"schema/schema.json":     schema,
-		"schema/manifest.json":   manifest,
-		"schema/meta.json":       methods,
-		"schema/provenance.json": `{"schema":{"tag":"test"}}`,
-	}
-	for path, input := range inputs {
-		writeFile(t, baseline, path, input)
-	}
-	if out, err := run(t, baseline); err != nil {
+	if out, err := g.run(t, g.baseline); err != nil {
 		t.Fatalf("generate: %v\n%s", err, out)
 	}
-	if out, err := run(t, baseline, "-check"); err != nil {
+	return g
+}
+
+func (g generator) run(t *testing.T, root string, flags ...string) (string, error) {
+	t.Helper()
+	args := append([]string{"-root", root}, flags...)
+	//nolint:gosec // G204: run the binary newGenerator built against this test's local schema inputs.
+	out, err := exec.CommandContext(t.Context(), g.tool, args...).CombinedOutput()
+	return string(out), err
+}
+
+// module copies the baseline so that a test can edit it.
+func (g generator) module(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(g.baseline)); err != nil {
+		t.Fatalf("os.CopyFS: %v", err)
+	}
+	return dir
+}
+
+func TestSchemaGenerator(t *testing.T) {
+	g := newGenerator(t)
+	if out, err := g.run(t, g.baseline, "-check"); err != nil {
 		t.Fatalf("check fresh outputs: %v\n%s", err, out)
 	}
 
 	var exported []string
-	for line := range strings.Lines(string(readFile(t, baseline, "schema/exported.txt"))) {
+	for line := range strings.Lines(string(readFile(t, g.baseline, "schema/exported.txt"))) {
 		if !strings.HasPrefix(line, "#") {
 			exported = append(exported, strings.TrimSpace(line))
 		}
@@ -81,20 +104,21 @@ func TestSchemaGenerator(t *testing.T) {
 	}
 
 	t.Run("check reports stale output without rewriting it", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.CopyFS(dir, os.DirFS(baseline)); err != nil {
-			t.Fatal(err)
-		}
+		dir := g.module(t)
 		const path = "methods.gen.go"
 		writeFile(t, dir, path, "stale\n")
-		if out, err := run(t, dir, "-check"); err == nil || !strings.Contains(out, path) {
+		if out, err := g.run(t, dir, "-check"); err == nil || !strings.Contains(out, path) {
 			t.Fatalf("check stale output: %v\n%s", err, out)
 		}
 		if got := string(readFile(t, dir, path)); got != "stale\n" {
 			t.Fatalf("check rewrote stale output: %q", got)
 		}
 	})
+}
 
+// An input the generator cannot represent stops it before it writes anything.
+func TestSchemaGeneratorRefusesWhatItCannotRepresent(t *testing.T) {
+	g := newGenerator(t)
 	external := filepath.Join(t.TempDir(), "external.json")
 	writeFile(t, filepath.Dir(external), filepath.Base(external), `{"type":"string"}`)
 	fileURI := (&url.URL{Scheme: "file", Path: filepath.ToSlash(external)}).String()
@@ -155,21 +179,18 @@ func TestSchemaGenerator(t *testing.T) {
 		{"trailing method metadata", "schema/meta.json", methods, methods + "]", "trailing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			if err := os.CopyFS(dir, os.DirFS(baseline)); err != nil {
-				t.Fatal(err)
-			}
-			input := inputs[tc.path]
+			dir := g.module(t)
+			input := generatorInputs[tc.path]
 			if strings.Count(input, tc.original) != 1 {
 				t.Fatalf("expected one occurrence of %q in %s", tc.original, tc.path)
 			}
 			writeFile(t, dir, tc.path, strings.Replace(input, tc.original, tc.replacement, 1))
-			out, err := run(t, dir)
+			out, err := g.run(t, dir)
 			if err == nil || !strings.Contains(out, tc.diagnostic) {
 				t.Fatalf("generate: %v\n%s\nwant a failure naming %q", err, out, tc.diagnostic)
 			}
 			for _, path := range []string{"schema.gen.go", "methods.gen.go", "schema/exported.txt"} {
-				if !bytes.Equal(readFile(t, dir, path), readFile(t, baseline, path)) {
+				if !bytes.Equal(readFile(t, dir, path), readFile(t, g.baseline, path)) {
 					t.Errorf("rejected inputs changed %s", path)
 				}
 			}
@@ -181,7 +202,7 @@ func readFile(t *testing.T, root, path string) []byte {
 	t.Helper()
 	contents, err := fs.ReadFile(os.DirFS(root), path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("fs.ReadFile: %v", err)
 	}
 	return contents
 }
@@ -189,6 +210,6 @@ func readFile(t *testing.T, root, path string) []byte {
 func writeFile(t *testing.T, root, path, contents string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(root, path), []byte(contents), 0o600); err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.WriteFile: %v", err)
 	}
 }

@@ -37,10 +37,7 @@ func TestARequestScopedElicitationNamesTheRequestBeingServed(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest,
-				mode *acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest, mode *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				scopes <- mode.Value
 				return &acp.CreateElicitationResponse{
 					Value: &acp.ElicitationAcceptAction{},
@@ -54,29 +51,17 @@ func TestARequestScopedElicitationNamesTheRequestBeingServed(t *testing.T) {
 
 	var elicitErr error
 	agent, err := acp.NewAgent(&acp.AgentConfig{
-		NewSession: func(
-			context.Context,
-			*acp.AgentConn,
-			*acp.NewSessionRequest,
-		) (*acp.NewSessionResponse, error) {
+		NewSession: func(context.Context, *acp.AgentConn, *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 			return &acp.NewSessionResponse{SessionID: testSessionID}, nil
 		},
-		Prompt: func(
-			context.Context,
-			*acp.AgentSession,
-			*acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
+		Prompt: func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
 			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 		},
 		AuthMethods: []acp.AuthMethod{&acp.AuthMethodAgent{ID: "token", Name: "Token"}},
 
 		// No session exists here, and none will until the client is authenticated.
 		// The connection is the handle, and the request being answered is the scope.
-		Authenticate: func(
-			ctx context.Context,
-			conn *acp.AgentConn,
-			_ *acp.AuthenticateRequest,
-		) (*acp.AuthenticateResponse, error) {
+		Authenticate: func(ctx context.Context, conn *acp.AgentConn, _ *acp.AuthenticateRequest) (*acp.AuthenticateResponse, error) {
 			_, elicitErr = conn.CreateElicitation(ctx, acp.NewFormElicitation("Which branch should I use?", formSchema()))
 			return &acp.AuthenticateResponse{}, nil
 		},
@@ -86,7 +71,7 @@ func TestARequestScopedElicitationNamesTheRequestBeingServed(t *testing.T) {
 	}
 
 	conn := connectPeers(t, client, agent)
-	if _, err := conn.Authenticate(context.Background(), &acp.AuthenticateRequest{
+	if _, err := conn.Authenticate(t.Context(), &acp.AuthenticateRequest{
 		MethodID: "token",
 	}); err != nil {
 		t.Fatalf("Authenticate: %v", err)
@@ -111,14 +96,12 @@ func TestARequestScopeCannotEscapeItsConnectionOrItsRequest(t *testing.T) {
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
-		Elicitation: &acp.ElicitationHandlers{Form: func(
-			context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode,
-		) (*acp.CreateElicitationResponse, error) {
+		Elicitation: &acp.ElicitationHandlers{Form: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 			return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 		}},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	contexts := make(chan context.Context, 1)
 	connections := make(chan *acp.AgentConn, 1)
@@ -139,7 +122,7 @@ func TestARequestScopeCannotEscapeItsConnectionOrItsRequest(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	conn := connectPeers(t, client, agent)
 	connectPeers(t, client, agent)
@@ -159,7 +142,7 @@ func TestARequestScopeCannotEscapeItsConnectionOrItsRequest(t *testing.T) {
 	}
 	close(release)
 	if err := <-answered; err != nil {
-		t.Fatal(err)
+		t.Fatalf("the request being served: %v", err)
 	}
 	<-requestCtx.Done()
 	if _, err := owner.CreateElicitation(context.WithoutCancel(requestCtx), params); err == nil {
@@ -175,10 +158,7 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				served++
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 			},
@@ -189,11 +169,7 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 	}
 
 	var urlErr, completeErr error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		_, urlErr = session.CreateElicitation(ctx, acp.NewURLElicitation("sign in", "e-1", "https://example.invalid/"))
 		completeErr = session.Conn().CompleteElicitation(ctx, &acp.CompleteElicitationNotification{
 			ElicitationID: "e-1",
@@ -202,7 +178,7 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -229,16 +205,10 @@ func TestAModeTheClientDidNotAdvertiseIsRefusedBeforeTheWire(t *testing.T) {
 // sending a completion optional, so a client that never hears about one is a
 // client that chose not to.
 func TestElicitationConfigurationIsRefusedWhenItCannotBeServed(t *testing.T) {
-	form := func(
-		context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-		*acp.ElicitationFormMode,
-	) (*acp.CreateElicitationResponse, error) {
+	form := func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 		return &acp.CreateElicitationResponse{}, nil
 	}
-	url := func(
-		context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-		*acp.ElicitationURLMode,
-	) (*acp.CreateElicitationResponse, error) {
+	url := func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 		return &acp.CreateElicitationResponse{}, nil
 	}
 	complete := func(context.Context, *acp.ClientConn, *acp.CompleteElicitationNotification) {}
@@ -279,10 +249,7 @@ func TestARequestScopeRefusesAToolCall(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 			},
 		},
@@ -292,11 +259,7 @@ func TestARequestScopeRefusesAToolCall(t *testing.T) {
 	}
 
 	var withToolCall error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		form := acp.NewFormElicitation("Which branch should I use?", formSchema())
 		form.ToolCallID = acp.OptValue(acp.ToolCallID("call-1"))
 		_, withToolCall = session.Conn().CreateElicitation(ctx, form)
@@ -304,7 +267,7 @@ func TestARequestScopeRefusesAToolCall(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if withToolCall == nil || !strings.Contains(withToolCall.Error(), "ToolCallID") {
@@ -319,10 +282,7 @@ func TestARequestScopeOutsideAHandlerIsRefused(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 			},
 		},
@@ -332,23 +292,19 @@ func TestARequestScopeOutsideAHandlerIsRefused(t *testing.T) {
 	}
 
 	agentConn := make(chan *acp.AgentConn, 1)
-	agent := testAgent(t, func(
-		_ context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(_ context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		agentConn <- session.Conn()
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, promptErr := promptAndWait(context.Background(), session, &acp.PromptParams{}); promptErr != nil {
+	if _, promptErr := promptAndWait(t.Context(), session, &acp.PromptParams{}); promptErr != nil {
 		t.Fatalf("Prompt: %v", promptErr)
 	}
 
 	// The prompt has been answered, so this context belongs to no request.
 	conn := <-agentConn
-	_, err = conn.CreateElicitation(context.Background(), acp.NewFormElicitation("Which branch should I use?", formSchema()))
+	_, err = conn.CreateElicitation(t.Context(), acp.NewFormElicitation("Which branch should I use?", formSchema()))
 	if err == nil || !strings.Contains(err.Error(), "must be called from a handler") {
 		t.Errorf("eliciting outside a handler was answered %v, want a refusal saying where it belongs", err)
 	}
@@ -361,10 +317,7 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			URL: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationURLMode,
-			) (*acp.CreateElicitationResponse, error) {
+			URL: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 			},
 			Complete: func(context.Context, *acp.ClientConn, *acp.CompleteElicitationNotification) {},
@@ -375,11 +328,7 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 	}
 
 	var noParams, noCompletionParams, zeroParams error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		_, noParams = session.CreateElicitation(ctx, nil)
 		noCompletionParams = session.Conn().CompleteElicitation(ctx, nil)
 		_, zeroParams = session.CreateElicitation(ctx, new(acp.CreateElicitationParams))
@@ -387,7 +336,7 @@ func TestElicitationRefusesWhatACallerGetsWrong(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, promptErr := promptAndWait(context.Background(), session, &acp.PromptParams{}); promptErr != nil {
+	if _, promptErr := promptAndWait(t.Context(), session, &acp.PromptParams{}); promptErr != nil {
 		t.Fatalf("Prompt: %v", promptErr)
 	}
 
@@ -419,10 +368,7 @@ func TestARequestScopeRefusesASessionScopedRequest(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				context.Context, *acp.ClientConn, *acp.CreateElicitationRequest,
-				*acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(context.Context, *acp.ClientConn, *acp.CreateElicitationRequest, *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				return &acp.CreateElicitationResponse{Value: &acp.ElicitationAcceptAction{}}, nil
 			},
 		},
@@ -432,17 +378,13 @@ func TestARequestScopeRefusesASessionScopedRequest(t *testing.T) {
 	}
 
 	var fromPrompt error
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		_, fromPrompt = session.Conn().CreateElicitation(ctx, acp.NewFormElicitation("which branch?", formSchema()))
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, promptErr := promptAndWait(context.Background(), session, &acp.PromptParams{}); promptErr != nil {
+	if _, promptErr := promptAndWait(t.Context(), session, &acp.PromptParams{}); promptErr != nil {
 		t.Fatalf("Prompt: %v", promptErr)
 	}
 	if fromPrompt == nil || !strings.Contains(fromPrompt.Error(), "scoped to a session") {

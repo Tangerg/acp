@@ -92,7 +92,7 @@ func TestClientBindsItsUpdateHandlerAtConstruction(t *testing.T) {
 	}
 	client, err := acp.NewClient(config)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	config.SessionUpdate = func(context.Context, *acp.ClientConn, *acp.SessionNotification) { received <- "replacement" }
 	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
@@ -101,7 +101,7 @@ func TestClientBindsItsUpdateHandlerAtConstruction(t *testing.T) {
 	})
 	session := connectAndOpen(t, client, agent)
 	if _, err := promptAndWait(t.Context(), session, nil); err != nil {
-		t.Fatal(err)
+		t.Fatalf("promptAndWait: %v", err)
 	}
 	select {
 	case got := <-received:
@@ -278,7 +278,7 @@ func TestMetaRejectsValuesThatCannotCrossJSON(t *testing.T) {
 func TestMetaRefusesInvalidUTF8BeforeItCanChangeStoredValues(t *testing.T) {
 	meta, err := acp.NewMeta(map[string]any{"keep": nil})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewMeta: %v", err)
 	}
 	bad := json.RawMessage{'"', 0xff, '"'}
 	if err := meta.Set("keep", bad); err == nil || !strings.Contains(err.Error(), "keep") {

@@ -27,11 +27,11 @@ func openMemoryPair(t *testing.T) (acp.Connection, acp.Connection) {
 		t.Helper()
 		conn, err := transport.Connect(t.Context())
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("transport.Connect: %v", err)
 		}
 		t.Cleanup(func() {
 			if err := conn.Close(); err != nil {
-				t.Error(err)
+				t.Errorf("conn.Close: %v", err)
 			}
 		})
 		return conn
@@ -51,7 +51,7 @@ func TestMemoryWriteLeavesThePeerAnIndependentMessage(t *testing.T) {
 				t.Helper()
 				msg, err := jsonrpc.DecodeMessage([]byte(wire))
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("jsonrpc.DecodeMessage: %v", err)
 				}
 				return msg
 			}
@@ -60,10 +60,10 @@ func TestMemoryWriteLeavesThePeerAnIndependentMessage(t *testing.T) {
 			go func() { written <- writer.Write(t.Context(), message) }()
 			got, err := reader.Read(t.Context())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("reader.Read: %v", err)
 			}
 			if err := <-written; err != nil {
-				t.Fatal(err)
+				t.Fatalf("writer.Write: %v", err)
 			}
 			switch sent := message.(type) {
 			case *jsonrpc.Request:
@@ -99,7 +99,7 @@ func TestClosingAMemoryPairReleasesBothDirections(t *testing.T) {
 				}
 				synctest.Wait()
 				if err := right.Close(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("right.Close: %v", err)
 				}
 				want := acp.ErrConnectionClosed
 				if op == "read" {
@@ -118,7 +118,7 @@ func TestClosingAMemoryPairReleasesBothDirections(t *testing.T) {
 func TestIOTransportClosesASharedReadWriteResourceOnce(t *testing.T) {
 	resource, err := os.CreateTemp(t.TempDir(), "stream")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.CreateTemp: %v", err)
 	}
 	stream, err := acp.NewIOTransport(&acp.IOConfig{
 		Reader: resource, Writer: resource, Close: resource.Close,
@@ -148,7 +148,7 @@ func TestIOTransportSharesItsReleaseFailureAcrossConcurrentClosers(t *testing.T)
 		},
 	}).Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Connect: %v", err)
 	}
 	closed := make(chan error, 4)
 	for range cap(closed) {
@@ -179,11 +179,11 @@ func TestByteStreamWritesHonourCancellationOnlyUntilTheyBegin(t *testing.T) {
 				Reader: strings.NewReader(""), Writer: writer, Close: writer.Close,
 			}).Connect(t.Context())
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("Connect: %v", err)
 			}
 			message, err := jsonrpc.DecodeMessage([]byte(`{"jsonrpc":"2.0","method":"_test/write"}`))
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("jsonrpc.DecodeMessage: %v", err)
 			}
 			first := make(chan error, 1)
 			if queued {
@@ -211,7 +211,7 @@ func TestByteStreamWritesHonourCancellationOnlyUntilTheyBegin(t *testing.T) {
 				}
 			}
 			if err := stream.Close(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("stream.Close: %v", err)
 			}
 			active := returned
 			if queued {
@@ -249,7 +249,7 @@ func (w *blockedStreamWriter) Close() error {
 func TestAClosedByteStreamRefusesBufferedReadsAndFurtherWrites(t *testing.T) {
 	message, err := jsonrpc.DecodeMessage([]byte(`{"jsonrpc":"2.0","method":"_test/write"}`))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("jsonrpc.DecodeMessage: %v", err)
 	}
 	var writes strings.Builder
 	stream, err := acp.NewIOTransport(&acp.IOConfig{
@@ -258,10 +258,10 @@ func TestAClosedByteStreamRefusesBufferedReadsAndFurtherWrites(t *testing.T) {
 		Close:  func() error { return nil },
 	}).Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Connect: %v", err)
 	}
 	if err := stream.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("stream.Close: %v", err)
 	}
 	if _, err := stream.Read(t.Context()); !errors.Is(err, acp.ErrConnectionClosed) {
 		t.Errorf("Read after Close = %v", err)
@@ -279,12 +279,12 @@ func TestAByteStreamReportsAShortWrite(t *testing.T) {
 		Reader: strings.NewReader(""), Writer: shortStreamWriter{}, Close: func() error { return nil },
 	}).Connect(t.Context())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Connect: %v", err)
 	}
 	defer stream.Close() //nolint:errcheck // the test streams have no close errors.
 	message, err := jsonrpc.DecodeMessage([]byte(`{"jsonrpc":"2.0","method":"_test/write"}`))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("jsonrpc.DecodeMessage: %v", err)
 	}
 	if err := stream.Write(t.Context(), message); !errors.Is(err, io.ErrShortWrite) {
 		t.Errorf("Write = %v, want io.ErrShortWrite", err)

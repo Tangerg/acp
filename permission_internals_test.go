@@ -26,7 +26,7 @@ func TestAnAgentRejectsAnUnsolicitedPermissionSelectionFromTheWire(t *testing.T)
 		}()
 		message, err := stream.Read(t.Context())
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("stream.Read: %v", err)
 		}
 		call, ok := message.(*jsonrpc.Request)
 		if !ok || call.Method != methodSessionRequestPermission {
@@ -35,10 +35,10 @@ func TestAnAgentRejectsAnUnsolicitedPermissionSelectionFromTheWire(t *testing.T)
 		params.Options[0].OptionID = "edited"
 		answer, err := json.Marshal(&RequestPermissionResponse{Outcome: &SelectedPermissionOutcome{OptionID: selected}})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("json.Marshal: %v", err)
 		}
 		if err := stream.Write(t.Context(), &jsonrpc.Response{ID: call.ID, Result: answer}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("stream.Write: %v", err)
 		}
 		err = <-result
 		if (err == nil) != (selected == "allow") {
@@ -57,12 +57,12 @@ func TestDuplicatePermissionIdentitiesFromTheWireNeverReachTheUI(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	stream, _ := connectRawClient(t, client)
 	request := rawCall(2, methodSessionRequestPermission, `{"sessionId":"same-session","toolCall":{"toolCallId":"tool"},"options":[{"optionId":"same","name":"Allow","kind":"allow_once"},{"optionId":"same","name":"Deny","kind":"reject_once"}]}`)
 	if err := stream.Write(t.Context(), request); err != nil {
-		t.Fatal(err)
+		t.Fatalf("stream.Write: %v", err)
 	}
 	if code := readRawErrorCode(t, stream); code != ErrorCodeInvalidParams {
 		t.Errorf("duplicate options returned %s, want invalid params", code)

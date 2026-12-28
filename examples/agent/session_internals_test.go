@@ -23,7 +23,7 @@ func connectExampleAgent(t *testing.T, config *acp.ClientConfig) (*acp.ClientCon
 	}
 	client, err := acp.NewClient(config)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	conversations := newSessions()
 	agent, err := acp.NewAgent(&acp.AgentConfig{
@@ -31,17 +31,17 @@ func connectExampleAgent(t *testing.T, config *acp.ClientConfig) (*acp.ClientCon
 		Prompt:     conversations.prompt,
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	clientSide, agentSide := acp.NewInMemoryTransports()
 	agentConn, err := agent.Connect(t.Context(), agentSide)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("agent.Connect: %v", err)
 	}
 	conn, err := client.Connect(t.Context(), clientSide)
 	if err != nil {
 		_ = agentConn.Close()
-		t.Fatal(err)
+		t.Fatalf("client.Connect: %v", err)
 	}
 	return conn, func() {
 		_ = conn.Close()
@@ -53,7 +53,7 @@ func newExampleSession(t *testing.T, conn *acp.ClientConn, cwd string) *acp.Clie
 	t.Helper()
 	session, _, err := conn.NewSession(t.Context(), &acp.NewSessionRequest{Cwd: cwd})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("conn.NewSession: %v", err)
 	}
 	return session
 }
@@ -101,7 +101,7 @@ func TestNotesCreateOnlyOnConfirmedAbsence(t *testing.T) {
 	defer closeConnection()
 	session := newExampleSession(t, conn, t.TempDir())
 	if err := promptAndWait(t.Context(), session, &acp.PromptParams{Prompt: []acp.ContentBlock{&acp.TextContent{Text: "first note"}}}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("promptAndWait: %v", err)
 	}
 	if content != "- first note\n" {
 		t.Fatalf("new file = %q", content)
@@ -156,7 +156,7 @@ func TestConcurrentConversationsPreserveBothNotes(t *testing.T) {
 		close(readAllowed)
 		for range 2 {
 			if err := <-results; err != nil {
-				t.Fatal(err)
+				t.Fatalf("prompt: %v", err)
 			}
 		}
 		mu.Lock()
@@ -190,7 +190,7 @@ func TestToolCallIDsAreUniqueAcrossTurns(t *testing.T) {
 	session := newExampleSession(t, conn, t.TempDir())
 	for range 2 {
 		if err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("promptAndWait: %v", err)
 		}
 	}
 	if len(ids) != 2 || ids[0] == "" || ids[0] == ids[1] {

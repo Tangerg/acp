@@ -27,10 +27,10 @@ func TestTerminalReleaseCannotOvertakeAnAdmittedOperation(t *testing.T) {
 		}
 		close(stream.resume)
 		if err := <-output; err != nil {
-			t.Fatal(err)
+			t.Fatalf("terminal.Output: %v", err)
 		}
 		if err := <-release; err != nil {
-			t.Fatal(err)
+			t.Fatalf("terminal.Release: %v", err)
 		}
 	})
 }
@@ -48,7 +48,7 @@ func TestTerminalReleaseCanRunWhileWaitingForExit(t *testing.T) {
 		}
 		stream.calls.deliver(&jsonrpc.Response{ID: id, Result: json.RawMessage(`{}`)})
 		if err := <-waiting; err != nil {
-			t.Fatal(err)
+			t.Fatalf("terminal.WaitForExit: %v", err)
 		}
 	})
 }

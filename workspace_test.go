@@ -20,18 +20,14 @@ func TestTheFilesystemOperations(t *testing.T) {
 	client, err := acp.NewClient(&acp.ClientConfig{
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
-		ReadTextFile: func(
-			_ context.Context, _ *acp.ClientConn, request *acp.ReadTextFileRequest,
-		) (*acp.ReadTextFileResponse, error) {
+		ReadTextFile: func(_ context.Context, _ *acp.ClientConn, request *acp.ReadTextFileRequest) (*acp.ReadTextFileResponse, error) {
 			content, ok := files[request.Path]
 			if !ok {
 				return nil, &acp.Error{Code: acp.ErrorCodeResourceNotFound, Message: request.Path}
 			}
 			return &acp.ReadTextFileResponse{Content: content}, nil
 		},
-		WriteTextFile: func(
-			_ context.Context, _ *acp.ClientConn, request *acp.WriteTextFileRequest,
-		) (*acp.WriteTextFileResponse, error) {
+		WriteTextFile: func(_ context.Context, _ *acp.ClientConn, request *acp.WriteTextFileRequest) (*acp.WriteTextFileResponse, error) {
 			files[request.Path] = request.Content
 			return &acp.WriteTextFileResponse{}, nil
 		},
@@ -59,7 +55,7 @@ func TestTheFilesystemOperations(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -97,22 +93,16 @@ func TestTheTerminalOperations(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Terminal: &acp.TerminalHandlers{
-			Create: func(
-				_ context.Context, _ *acp.ClientConn, request *acp.CreateTerminalRequest,
-			) (*acp.CreateTerminalResponse, error) {
+			Create: func(_ context.Context, _ *acp.ClientConn, request *acp.CreateTerminalRequest) (*acp.CreateTerminalResponse, error) {
 				if request.Command != "/bin/go" {
 					return nil, errors.New("unexpected command")
 				}
 				return &acp.CreateTerminalResponse{TerminalID: "term-1"}, nil
 			},
-			Output: func(
-				_ context.Context, _ *acp.ClientConn, _ *acp.TerminalOutputRequest,
-			) (*acp.TerminalOutputResponse, error) {
+			Output: func(_ context.Context, _ *acp.ClientConn, _ *acp.TerminalOutputRequest) (*acp.TerminalOutputResponse, error) {
 				return &acp.TerminalOutputResponse{Output: "ok\n", Truncated: false}, nil
 			},
-			WaitForExit: func(
-				_ context.Context, _ *acp.ClientConn, _ *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(_ context.Context, _ *acp.ClientConn, _ *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				return &acp.WaitForTerminalExitResponse{ExitCode: acp.OptValue(uint32(0))}, nil
 			},
 			Kill: func(_ context.Context, _ *acp.ClientConn, _ *acp.KillTerminalRequest) (*acp.KillTerminalResponse, error) {
@@ -173,7 +163,7 @@ func TestTheTerminalOperations(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -286,9 +276,7 @@ func TestAReleasedTerminalHandleRefusesEverything(t *testing.T) {
 				served <- "output"
 				return &acp.TerminalOutputResponse{}, nil
 			},
-			WaitForExit: func(
-				context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				served <- "wait"
 				return &acp.WaitForTerminalExitResponse{}, nil
 			},
@@ -307,11 +295,7 @@ func TestAReleasedTerminalHandleRefusesEverything(t *testing.T) {
 	}
 
 	refusals := make(chan error, 8)
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		terminal, _, err := session.CreateTerminal(ctx, &acp.CreateTerminalParams{Command: "/bin/true"})
 		if err != nil {
 			return nil, err
@@ -335,7 +319,7 @@ func TestAReleasedTerminalHandleRefusesEverything(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -368,9 +352,7 @@ func TestATerminalReleaseCanRetryWhenNothingWasSent(t *testing.T) {
 			Output: func(context.Context, *acp.ClientConn, *acp.TerminalOutputRequest) (*acp.TerminalOutputResponse, error) {
 				return &acp.TerminalOutputResponse{}, nil
 			},
-			WaitForExit: func(
-				context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				return &acp.WaitForTerminalExitResponse{}, nil
 			},
 			Kill: func(context.Context, *acp.ClientConn, *acp.KillTerminalRequest) (*acp.KillTerminalResponse, error) {
@@ -387,11 +369,7 @@ func TestATerminalReleaseCanRetryWhenNothingWasSent(t *testing.T) {
 	}
 
 	retried := make(chan error, 1)
-	agent := testAgent(t, func(
-		ctx context.Context,
-		session *acp.AgentSession,
-		_ *acp.PromptRequest,
-	) (*acp.PromptResponse, error) {
+	agent := testAgent(t, func(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
 		terminal, _, err := session.CreateTerminal(ctx, &acp.CreateTerminalParams{Command: "/bin/true"})
 		if err != nil {
 			return nil, err
@@ -407,7 +385,7 @@ func TestATerminalReleaseCanRetryWhenNothingWasSent(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if err := <-retried; err != nil {
@@ -438,9 +416,7 @@ func TestAnEmptyIdentifierIsAcceptedBecauseTheSchemaDeclaresNoMinimum(t *testing
 			Output: func(context.Context, *acp.ClientConn, *acp.TerminalOutputRequest) (*acp.TerminalOutputResponse, error) {
 				return &acp.TerminalOutputResponse{}, nil
 			},
-			WaitForExit: func(
-				context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(context.Context, *acp.ClientConn, *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				return &acp.WaitForTerminalExitResponse{}, nil
 			},
 			Kill: func(context.Context, *acp.ClientConn, *acp.KillTerminalRequest) (*acp.KillTerminalResponse, error) {
@@ -474,7 +450,7 @@ func TestAnEmptyIdentifierIsAcceptedBecauseTheSchemaDeclaresNoMinimum(t *testing
 	if session.ID() != "" {
 		t.Fatalf("the session identifier came back as %q", session.ID())
 	}
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if err := <-created; err != nil {
@@ -518,7 +494,7 @@ func TestARelativePathIsRefusedBeforeItIsSent(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if relative == nil {
@@ -536,7 +512,7 @@ func TestARelativePathIsRefusedBeforeItIsSent(t *testing.T) {
 
 	// And the same rule on the session the client opens.
 	conn := session.Conn()
-	if _, _, err := conn.NewSession(context.Background(), &acp.NewSessionRequest{Cwd: "w"}); err == nil ||
+	if _, _, err := conn.NewSession(t.Context(), &acp.NewSessionRequest{Cwd: "w"}); err == nil ||
 		!strings.Contains(err.Error(), "cwd must be an absolute path") {
 		t.Errorf("a relative cwd was not refused: %v", err)
 	}

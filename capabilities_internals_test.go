@@ -253,13 +253,13 @@ func schemaCapabilityTree(t *testing.T) (leaves, nodes []string) {
 	t.Helper()
 	raw, err := os.ReadFile("schema/schema.json")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("os.ReadFile: %v", err)
 	}
 	var document struct {
 		Defs map[string]capabilitySchema `json:"$defs"`
 	}
 	if err := json.Unmarshal(raw, &document); err != nil {
-		t.Fatal(err)
+		t.Fatalf("json.Unmarshal: %v", err)
 	}
 	var walk func(path string, schema capabilitySchema)
 	walk = func(path string, schema capabilitySchema) {
@@ -318,11 +318,11 @@ func TestRuntimeBindingsMatchTheMethodDirectory(t *testing.T) {
 	}
 	a, err := NewAgent(agent)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	c, err := NewClient(client)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewClient: %v", err)
 	}
 	checkMethodBindings(t, a.dispatcher)
 	checkMethodBindings(t, c.dispatcher)
@@ -371,14 +371,10 @@ func permissionStub(context.Context, *ClientConn, *RequestPermissionRequest) (*R
 	return cancelledPermission(), nil
 }
 
-func formStub(
-	context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationFormMode,
-) (*CreateElicitationResponse, error) {
+func formStub(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationFormMode) (*CreateElicitationResponse, error) {
 	return &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, nil
 }
 
-func urlStub(
-	context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode,
-) (*CreateElicitationResponse, error) {
+func urlStub(context.Context, *ClientConn, *CreateElicitationRequest, *ElicitationURLMode) (*CreateElicitationResponse, error) {
 	return &CreateElicitationResponse{Value: &ElicitationAcceptAction{}}, nil
 }

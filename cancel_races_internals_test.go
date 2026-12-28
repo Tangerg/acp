@@ -93,7 +93,7 @@ func TestAPromptReopensOnlyAfterResultCommit(t *testing.T) {
 			},
 		})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("NewAgent: %v", err)
 		}
 		peer, conn := connectRawAgent(t, agent)
 		defer conn.Close() //nolint:errcheck // test cleanup.
@@ -127,8 +127,8 @@ func TestAPromptReopensOnlyAfterResultCommit(t *testing.T) {
 	})
 }
 
-// The two connections these tests drive directly: no transport, which is enough
-// for registration and turn state, with an agreement already settled.
+// newTestAgentConn is a connection with no transport, which is enough for
+// registration and turn state, and with an agreement already settled.
 func newTestAgentConn(t *testing.T) *AgentConn {
 	t.Helper()
 	conn := newTestAgentConnWith(t, Limits{})

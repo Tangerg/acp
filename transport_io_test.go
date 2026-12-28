@@ -69,7 +69,7 @@ func TestATurnOverNewlineDelimitedJSON(t *testing.T) {
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 	agentConn, err := agent.Connect(ctx, agentSide)
 	if err != nil {
 		t.Fatalf("Agent.Connect: %v", err)
@@ -111,14 +111,14 @@ func TestClosingAByteStreamUnblocksItsRead(t *testing.T) {
 		Close: func() error { return errors.Join(reader.Close(), writer.Close()) },
 	})
 
-	stream, err := transport.Connect(context.Background())
+	stream, err := transport.Connect(t.Context())
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
 
 	parked := make(chan error, 1)
 	go func() {
-		_, err := stream.Read(context.Background())
+		_, err := stream.Read(t.Context())
 		parked <- err
 	}()
 
@@ -134,7 +134,7 @@ func TestClosingAByteStreamUnblocksItsRead(t *testing.T) {
 		t.Fatalf("the second Close reported %v", err)
 	}
 	// And a transport is connected at most once.
-	if _, err := transport.Connect(context.Background()); err == nil {
+	if _, err := transport.Connect(t.Context()); err == nil {
 		t.Fatal("the transport was connected twice")
 	}
 }
@@ -163,13 +163,13 @@ func TestByteStreamFramingRefusesWhatIsNotAMessage(t *testing.T) {
 			stream, err := acp.NewIOTransport(&acp.IOConfig{
 				Reader: strings.NewReader(test.stream), Writer: io.Discard,
 				Close: func() error { return nil },
-			}).Connect(context.Background())
+			}).Connect(t.Context())
 			if err != nil {
 				t.Fatalf("Connect: %v", err)
 			}
 			defer stream.Close() //nolint:errcheck // idempotent.
 
-			_, err = stream.Read(context.Background())
+			_, err = stream.Read(t.Context())
 			if test.refused && err == nil {
 				t.Fatal("the reader accepted something that is not a message")
 			}
@@ -199,13 +199,13 @@ func TestTransportConfigurationErrorsDoNotPanic(t *testing.T) {
 		"nil command config": acp.NewCommandTransport(nil),
 		"nil command":        acp.NewCommandTransport(&acp.CommandConfig{}),
 		"negative grace": acp.NewCommandTransport(&acp.CommandConfig{
-			Command:          exec.CommandContext(context.Background(), "true"),
+			Command:          exec.CommandContext(t.Context(), "true"),
 			TerminationGrace: -time.Second,
 		}),
 	}
 	for name, transport := range tests {
 		t.Run(name, func(t *testing.T) {
-			if _, err := transport.Connect(context.Background()); err == nil {
+			if _, err := transport.Connect(t.Context()); err == nil {
 				t.Fatal("Connect accepted an invalid transport configuration")
 			}
 		})
@@ -213,9 +213,9 @@ func TestTransportConfigurationErrorsDoNotPanic(t *testing.T) {
 }
 
 func TestEveryTransportClaimsOneAttemptEvenWhenSetupIsCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	command := exec.CommandContext(context.Background(), "true")
+	command := exec.CommandContext(t.Context(), "true")
 	memory, _ := acp.NewInMemoryTransports()
 	for name, transport := range map[string]acp.Transport{
 		"IO": acp.NewIOTransport(&acp.IOConfig{
@@ -249,7 +249,7 @@ func TestTheCommandTransportStartsAndReapsAnAgent(t *testing.T) {
 	const script = `read -r line; printf '%s\n' ` +
 		`'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'`
 
-	ctx := context.Background()
+	ctx := t.Context()
 	cmd := exec.CommandContext(ctx, "sh", "-c", script)
 	transport := acp.NewCommandTransport(&acp.CommandConfig{Command: cmd})
 
@@ -328,10 +328,10 @@ func startAgentScript(t *testing.T, script string, grace time.Duration) acp.Conn
 
 	transport := acp.NewCommandTransport(&acp.CommandConfig{
 		//nolint:gosec // the script is this file's own, and running one is the point.
-		Command:          exec.CommandContext(context.Background(), "sh", "-c", script),
+		Command:          exec.CommandContext(t.Context(), "sh", "-c", script),
 		TerminationGrace: grace,
 	})
-	stream, err := transport.Connect(context.Background())
+	stream, err := transport.Connect(t.Context())
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -378,11 +378,11 @@ func TestAStdioAgentStopsWithItsContextWhileStdinStaysOpen(t *testing.T) {
 	agent.Env = append(os.Environ(), stdioAgentEnv+"=1")
 	stdin, err := agent.StdinPipe()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("agent.StdinPipe: %v", err)
 	}
 	defer stdin.Close() //nolint:errcheck // held open on purpose until the test ends.
 	if err := agent.Start(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("agent.Start: %v", err)
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- agent.Wait() }()

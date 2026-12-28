@@ -29,11 +29,7 @@ func TestAuthenticationIsControlFlow(t *testing.T) {
 			}
 			return &acp.NewSessionResponse{SessionID: testSessionID}, nil
 		},
-		Authenticate: func(
-			_ context.Context,
-			_ *acp.AgentConn,
-			request *acp.AuthenticateRequest,
-		) (*acp.AuthenticateResponse, error) {
+		Authenticate: func(_ context.Context, _ *acp.AgentConn, request *acp.AuthenticateRequest) (*acp.AuthenticateResponse, error) {
 			if request.MethodID != "oauth" {
 				return nil, errors.New("unknown method")
 			}
@@ -49,7 +45,7 @@ func TestAuthenticationIsControlFlow(t *testing.T) {
 	}
 
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 	agentConn, err := agent.Connect(ctx, agentSide)
 	if err != nil {
 		t.Fatalf("Agent.Connect: %v", err)
@@ -99,21 +95,13 @@ func TestLoadSessionAndSetMode(t *testing.T) {
 				}),
 			}, nil
 		},
-		LoadSession: func(
-			_ context.Context,
-			session *acp.AgentSession,
-			request *acp.LoadSessionRequest,
-		) (*acp.LoadSessionResponse, error) {
+		LoadSession: func(_ context.Context, session *acp.AgentSession, request *acp.LoadSessionRequest) (*acp.LoadSessionResponse, error) {
 			if session.ID() != request.SessionID {
 				return nil, errors.New("the handle and the request disagree")
 			}
 			return &acp.LoadSessionResponse{}, nil
 		},
-		SetMode: func(
-			_ context.Context,
-			_ *acp.AgentSession,
-			request *acp.SetSessionModeRequest,
-		) (*acp.SetSessionModeResponse, error) {
+		SetMode: func(_ context.Context, _ *acp.AgentSession, request *acp.SetSessionModeRequest) (*acp.SetSessionModeResponse, error) {
 			if request.ModeID != "code" {
 				return nil, errors.New("unknown mode")
 			}
@@ -129,7 +117,7 @@ func TestLoadSessionAndSetMode(t *testing.T) {
 
 	session := connectAndOpen(t, testClient(t), agent)
 	conn := session.Conn()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// The handler is what advertises the capability, so this agent's peer info
 	// says so and the call is allowed through.
@@ -160,7 +148,7 @@ func TestLoadSessionAndSetMode(t *testing.T) {
 // and asking wastes a round trip.
 func TestLoadSessionIsRefusedWithoutTheCapability(t *testing.T) {
 	session := connectAndOpen(t, testClient(t), testAgent(t, nil))
-	_, _, err := session.Conn().LoadSession(context.Background(),
+	_, _, err := session.Conn().LoadSession(t.Context(),
 		&acp.LoadSessionRequest{SessionID: testSessionID, Cwd: "/w"})
 	if err == nil {
 		t.Fatal("LoadSession succeeded on an agent that does not implement it")
@@ -206,7 +194,7 @@ func TestExtensionNotifications(t *testing.T) {
 	}
 
 	session := connectAndOpen(t, client, agent)
-	ctx := context.Background()
+	ctx := t.Context()
 	if _, err := promptAndWait(ctx, session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
@@ -241,7 +229,7 @@ func TestAnExtensionWithNoFallbackIsNotFound(t *testing.T) {
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 	session := connectAndOpen(t, testClient(t), agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -259,7 +247,7 @@ func TestConnsListsWhatIsOpen(t *testing.T) {
 	client := testClient(t)
 	agent := testAgent(t, nil)
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	agentConn, err := agent.Connect(ctx, agentSide)
 	if err != nil {
@@ -298,11 +286,11 @@ func TestRunEndsWithItsContext(t *testing.T) {
 	agent := testAgent(t, nil)
 	clientSide, agentSide := acp.NewInMemoryTransports()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan error, 1)
 	go func() { ran <- agent.Run(ctx, agentSide) }()
 
-	conn, err := testClient(t).Connect(context.Background(), clientSide)
+	conn, err := testClient(t).Connect(t.Context(), clientSide)
 	if err != nil {
 		t.Fatalf("Client.Connect: %v", err)
 	}
@@ -324,9 +312,9 @@ func TestRunEndsWhenThePeerHangsUp(t *testing.T) {
 	clientSide, agentSide := acp.NewInMemoryTransports()
 
 	ran := make(chan error, 1)
-	go func() { ran <- agent.Run(context.Background(), agentSide) }()
+	go func() { ran <- agent.Run(t.Context(), agentSide) }()
 
-	conn, err := testClient(t).Connect(context.Background(), clientSide)
+	conn, err := testClient(t).Connect(t.Context(), clientSide)
 	if err != nil {
 		t.Fatalf("Client.Connect: %v", err)
 	}
@@ -342,7 +330,7 @@ func TestRunEndsWhenThePeerHangsUp(t *testing.T) {
 // two connections sharing one pipe.
 func TestATransportIsConnectedOnce(t *testing.T) {
 	clientSide, _ := acp.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	stream, err := clientSide.Connect(ctx)
 	if err != nil {

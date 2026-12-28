@@ -33,9 +33,7 @@ func TestATurnEndToEnd(t *testing.T) {
 				}
 			}
 		},
-		RequestPermission: func(
-			_ context.Context, _ *acp.ClientConn, request *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(_ context.Context, _ *acp.ClientConn, request *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			permissionAsked++
 			return &acp.RequestPermissionResponse{
 				Outcome: &acp.SelectedPermissionOutcome{OptionID: request.Options[0].OptionID},
@@ -49,50 +47,14 @@ func TestATurnEndToEnd(t *testing.T) {
 	agent, err := acp.NewAgent(&acp.AgentConfig{
 		Info:       &acp.Implementation{Name: "an agent", Version: "0.1.0"},
 		NewSession: openTestSession,
-		Prompt: func(
-			ctx context.Context,
-			session *acp.AgentSession,
-			_ *acp.PromptRequest,
-		) (*acp.PromptResponse, error) {
-			if updateErr := session.Update(ctx, &acp.SessionUpdateParams{
-				Update: &acp.AgentMessageChunk{
-					Content: &acp.TextContent{Text: "thinking"},
-				},
-			}); updateErr != nil {
-				return nil, updateErr
-			}
-
-			// A callback into the client while the prompt this is answering is
-			// still outstanding. Both peers serve requests, and this is why.
-			outcome, permissionErr := session.RequestPermission(ctx, &acp.RequestPermissionParams{
-				ToolCall: acp.ToolCallUpdate{ToolCallID: "call-1"},
-				Options: []acp.PermissionOption{
-					{OptionID: "yes", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce},
-				},
-			})
-			if permissionErr != nil {
-				return nil, permissionErr
-			}
-			if _, ok := outcome.Outcome.(*acp.SelectedPermissionOutcome); !ok {
-				return nil, errors.New("the client did not select an option")
-			}
-
-			if updateErr := session.Update(ctx, &acp.SessionUpdateParams{
-				Update: &acp.AgentMessageChunk{
-					Content: &acp.TextContent{Text: "done"},
-				},
-			}); updateErr != nil {
-				return nil, updateErr
-			}
-			return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
-		},
+		Prompt:     askBetweenUpdates,
 	})
 	if err != nil {
 		t.Fatalf("NewAgent: %v", err)
 	}
 
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	agentConn, err := agent.Connect(ctx, agentSide)
 	if err != nil {
@@ -150,6 +112,33 @@ func TestATurnEndToEnd(t *testing.T) {
 	}
 }
 
+// askBetweenUpdates calls back into the client while the prompt it is answering is
+// still outstanding. Both peers serve requests, and this is why.
+func askBetweenUpdates(ctx context.Context, session *acp.AgentSession, _ *acp.PromptRequest) (*acp.PromptResponse, error) {
+	say := func(text string) error {
+		return session.Update(ctx, &acp.SessionUpdateParams{
+			Update: &acp.AgentMessageChunk{Content: &acp.TextContent{Text: text}},
+		})
+	}
+	if err := say("thinking"); err != nil {
+		return nil, err
+	}
+	permission, err := session.RequestPermission(ctx, &acp.RequestPermissionParams{
+		ToolCall: acp.ToolCallUpdate{ToolCallID: "call-1"},
+		Options:  []acp.PermissionOption{{OptionID: "yes", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := permission.Outcome.(*acp.SelectedPermissionOutcome); !ok {
+		return nil, errors.New("the client did not select an option")
+	}
+	if err := say("done"); err != nil {
+		return nil, err
+	}
+	return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+}
+
 // A method the peer never advertised is refused rather than served. Capabilities
 // are an authority boundary: the agent was told the client could not read files.
 func TestAnUnadvertisedMethodIsRefused(t *testing.T) {
@@ -172,7 +161,7 @@ func TestAnUnadvertisedMethodIsRefused(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if !reached {
@@ -198,7 +187,7 @@ func TestParametersTheAgentNeverAdvertisedAreRefused(t *testing.T) {
 		return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 	})
 	session := connectAndOpen(t, testClient(t), agent)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	_, err := promptAndWait(ctx, session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{
@@ -254,7 +243,7 @@ func TestPromptContentTheAgentAdvertisedIsSent(t *testing.T) {
 	}
 
 	session := connectAndOpen(t, testClient(t), agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{
 			&acp.TextContent{Text: "look at this"},
 			&acp.ImageContent{Data: "iVBORw0KGgo=", MIMEType: "image/png"},
@@ -293,7 +282,7 @@ func TestExtensionMethodsAndTheReservedSet(t *testing.T) {
 	})
 
 	session := connectAndOpen(t, client, agent)
-	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); err != nil {
+	if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
 
@@ -337,17 +326,17 @@ func TestReopenedHandlesShareTheSessionTurn(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	session := connectAndOpen(t, testClient(t), agent)
 
 	resumed, _, err := session.Conn().ResumeSession(t.Context(), &acp.ResumeSessionRequest{SessionID: session.ID(), Cwd: "/w"})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ResumeSession: %v", err)
 	}
 	firstTurn := make(chan error, 1)
 	go func() {
-		_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+		_, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 		firstTurn <- err
 	}()
 

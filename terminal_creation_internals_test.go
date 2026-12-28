@@ -15,10 +15,10 @@ func TestTerminalCreationHasOneReleaseOwnerAcrossDeliveryAndAbandonment(t *testi
 		stream, conn := rawAgentConnection(t)
 		defer func() { _ = conn.Close() }()
 		if err := stream.Write(t.Context(), rawCall(1, methodInitialize, `{"protocolVersion":1,"clientCapabilities":{"terminal":true}}`)); err != nil {
-			t.Fatal(err)
+			t.Fatalf("stream.Write: %v", err)
 		}
 		if _, err := stream.Read(t.Context()); err != nil {
-			t.Fatal(err)
+			t.Fatalf("stream.Read: %v", err)
 		}
 		var released atomic.Int32
 		go func() {
@@ -45,7 +45,7 @@ func TestTerminalCreationHasOneReleaseOwnerAcrossDeliveryAndAbandonment(t *testi
 				creation := &terminalCreation{session: session}
 				accept := func() {
 					if err := creation.accept(&jsonrpc.Response{ID: jsonrpc.StringID("create"), Result: json.RawMessage(`{"terminalId":"terminal"}`)}); err != nil {
-						t.Error(err)
+						t.Errorf("creation.accept: %v", err)
 					}
 				}
 				switch order {
@@ -73,7 +73,7 @@ func TestTerminalCreationHasOneReleaseOwnerAcrossDeliveryAndAbandonment(t *testi
 		}
 		creation := &terminalCreation{session: session}
 		if err := creation.accept(&jsonrpc.Response{ID: jsonrpc.StringID("create"), Result: json.RawMessage(`{"terminalId":"taken"}`)}); err != nil {
-			t.Fatal(err)
+			t.Fatalf("creation.accept: %v", err)
 		}
 		handle, response := creation.take()
 		if handle == nil || response == nil || handle.ID() != response.TerminalID {
@@ -85,7 +85,7 @@ func TestTerminalCreationHasOneReleaseOwnerAcrossDeliveryAndAbandonment(t *testi
 			t.Error("abandonment released a terminal already transferred to its caller")
 		}
 		if _, err := handle.Release(t.Context(), nil); err != nil {
-			t.Fatal(err)
+			t.Fatalf("handle.Release: %v", err)
 		}
 		if released.Load() != expected+1 {
 			t.Error("the caller could not release its terminal")

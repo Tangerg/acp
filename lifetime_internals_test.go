@@ -99,7 +99,7 @@ func TestDrainingPreservesNotificationsAndCancelsRequestWork(t *testing.T) {
 					conn.life.start(conn.deliverLoop)
 				}
 				if err := conn.Wait(); err != nil {
-					t.Fatal(err)
+					t.Fatalf("conn.Wait: %v", err)
 				}
 				if err := <-notifications; err != nil {
 					t.Errorf("a queued notification inherited shutdown cancellation: %v", err)
@@ -165,7 +165,7 @@ func TestClosingWaitsForTheReaderToFinishDeliveringItsLastResponse(t *testing.T)
 		conn.run()
 		<-stream.entered
 		if err := conn.Close(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("conn.Close: %v", err)
 		}
 		synctest.Wait()
 		select {
@@ -175,7 +175,7 @@ func TestClosingWaitsForTheReaderToFinishDeliveringItsLastResponse(t *testing.T)
 		}
 		close(stream.resume)
 		if err := conn.Wait(); err != nil {
-			t.Fatal(err)
+			t.Fatalf("conn.Wait: %v", err)
 		}
 		select {
 		case result := <-call.completed:

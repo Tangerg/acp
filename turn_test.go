@@ -31,7 +31,7 @@ func TestPermissionRequestsDuringSessionCancellation(t *testing.T) {
 					},
 				})
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("NewClient: %v", err)
 				}
 				hold, release := context.WithCancel(t.Context())
 				defer release()
@@ -92,13 +92,13 @@ func TestPermissionRequestsDuringSessionCancellation(t *testing.T) {
 				release()
 				expectNotification(ctx, t, peer, "session/cancel")
 				if err := <-cancelled; err != nil {
-					t.Fatal(err)
+					t.Fatalf("session.Cancel: %v", err)
 				}
 				permission(78, !active)
 				if active {
 					answerCall(ctx, t, peer, prompt, `{"stopReason":"cancelled"}`)
 					if err := <-prompted; err != nil {
-						t.Fatal(err)
+						t.Fatalf("Prompt: %v", err)
 					}
 				}
 			})
@@ -134,9 +134,7 @@ func TestARejectedPromptLeavesItsSessionFree(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			prompted := make(chan struct{}, 1)
-			agent := testAgent(t, func(
-				context.Context, *acp.AgentSession, *acp.PromptRequest,
-			) (*acp.PromptResponse, error) {
+			agent := testAgent(t, func(context.Context, *acp.AgentSession, *acp.PromptRequest) (*acp.PromptResponse, error) {
 				prompted <- struct{}{}
 				return &acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 			})
@@ -182,9 +180,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		asked := make(chan struct{}, 1)
 		client, err := acp.NewClient(&acp.ClientConfig{
 			SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-			RequestPermission: func(
-				context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-			) (*acp.RequestPermissionResponse, error) {
+			RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 				asked <- struct{}{}
 				return &acp.RequestPermissionResponse{
 					Outcome: &acp.SelectedPermissionOutcome{OptionID: "yes"},
@@ -198,7 +194,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		conn, stream, ctx := rawAgentFor(t, client)
 		session := openSession(ctx, t, conn, stream)
 
-		abandoned, giveUp := context.WithCancel(context.Background())
+		abandoned, giveUp := context.WithCancel(t.Context())
 		failed := make(chan error, 1)
 		go func() {
 			_, err := promptAndWait(abandoned, session, &acp.PromptParams{})
@@ -214,7 +210,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		expectNotification(ctx, t, stream, "$/cancel_request")
 
 		// The turn is still the agent's to finish, so the session is not free.
-		if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); !errors.Is(
+		if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); !errors.Is(
 			err, acp.ErrPromptInProgress,
 		) {
 			t.Fatalf("a second prompt returned %v, want ErrPromptInProgress: the first turn is still "+
@@ -224,13 +220,13 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		// The documented sequence: give up waiting, then end the turn. The
 		// cancellation must still find a turn to attach to.
 		cancelled := make(chan error, 1)
-		go func() { cancelled <- session.Cancel(context.Background(), nil) }()
+		go func() { cancelled <- session.Cancel(t.Context(), nil) }()
 		expectNotification(ctx, t, stream, "session/cancel")
 		if err := <-cancelled; err != nil {
 			t.Fatalf("Cancel: %v", err)
 		}
 		synctest.Wait()
-		if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{}); !errors.Is(
+		if _, err := promptAndWait(t.Context(), session, &acp.PromptParams{}); !errors.Is(
 			err, acp.ErrPromptInProgress,
 		) {
 			t.Fatalf("a prompt was accepted after Cancel and before the agent answered: %v", err)
@@ -245,7 +241,7 @@ func TestACancelledPromptCallerDoesNotEndTheTurn(t *testing.T) {
 		// cancelled turn's state were still standing.
 		next := make(chan error, 1)
 		go func() {
-			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			_, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			next <- err
 		}()
 		second := expectCall(ctx, t, stream, "session/prompt")
@@ -293,7 +289,7 @@ func TestLateCancellationCannotReachTheNextTurn(t *testing.T) {
 		first, request := start()
 		answerCall(ctx, t, peer, request, `{"stopReason":"end_turn"}`)
 		if _, err := first.Wait(ctx); err != nil {
-			t.Fatal(err)
+			t.Fatalf("first.Wait: %v", err)
 		}
 		next, request := start()
 		cancelled := make(chan error, 1)
@@ -302,7 +298,7 @@ func TestLateCancellationCannotReachTheNextTurn(t *testing.T) {
 		select {
 		case err := <-cancelled:
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("first.Cancel: %v", err)
 			}
 		default:
 			t.Fatal("late cancellation wrote to the peer")
@@ -310,11 +306,11 @@ func TestLateCancellationCannotReachTheNextTurn(t *testing.T) {
 		go func() { cancelled <- next.Cancel(ctx, nil) }()
 		expectNotification(ctx, t, peer, "session/cancel")
 		if err := <-cancelled; err != nil {
-			t.Fatal(err)
+			t.Fatalf("next.Cancel: %v", err)
 		}
 		answerCall(ctx, t, peer, request, `{"stopReason":"cancelled"}`)
 		if _, err := next.Wait(ctx); err != nil {
-			t.Fatal(err)
+			t.Fatalf("next.Wait: %v", err)
 		}
 	})
 }
@@ -369,19 +365,14 @@ func TestSessionCancellationCannotOvertakeItsPromptWrite(t *testing.T) {
 		}
 		answerCall(ctx, t, peer, prompt, `{"stopReason":"cancelled"}`)
 		if err := <-prompted; err != nil {
-			t.Fatal(err)
+			t.Fatalf("Prompt: %v", err)
 		}
 	})
 }
 
 // openSession runs session/new against a hand-driven agent and returns the handle
 // the client built from the answer.
-func openSession(
-	ctx context.Context,
-	t *testing.T,
-	conn *acp.ClientConn,
-	stream acp.Connection,
-) *acp.ClientSession {
+func openSession(ctx context.Context, t *testing.T, conn *acp.ClientConn, stream acp.Connection) *acp.ClientSession {
 	t.Helper()
 
 	type opened struct {
@@ -439,9 +430,7 @@ func TestCancellationWaitsForAClaimedPermissionAnswerToReachTheWire(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		client, err := acp.NewClient(&acp.ClientConfig{
 			SessionUpdate: func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
-			RequestPermission: func(
-				context.Context, *acp.ClientConn, *acp.RequestPermissionRequest,
-			) (*acp.RequestPermissionResponse, error) {
+			RequestPermission: func(context.Context, *acp.ClientConn, *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 				return &acp.RequestPermissionResponse{
 					Outcome: &acp.SelectedPermissionOutcome{OptionID: "yes"},
 				}, nil
@@ -474,7 +463,7 @@ func TestCancellationWaitsForAClaimedPermissionAnswerToReachTheWire(t *testing.T
 
 		prompted := make(chan error, 1)
 		go func() {
-			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			_, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			prompted <- err
 		}()
 		prompt := expectCall(ctx, t, stream, "session/prompt")
@@ -485,7 +474,7 @@ func TestCancellationWaitsForAClaimedPermissionAnswerToReachTheWire(t *testing.T
 		<-responseBegan
 
 		cancelled := make(chan error, 1)
-		go func() { cancelled <- session.Cancel(context.Background(), nil) }()
+		go func() { cancelled <- session.Cancel(t.Context(), nil) }()
 		synctest.Wait()
 		select {
 		case <-cancelBegan:
@@ -537,7 +526,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 
 		prompted := make(chan error, 1)
 		go func() {
-			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			_, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			prompted <- err
 		}()
 		first := expectCall(ctx, t, stream, "session/prompt")
@@ -545,7 +534,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 		// Cancel starts and blocks writing its notification, because nothing is
 		// reading this end yet. That is the interval the test is about.
 		cancelled := make(chan error, 1)
-		go func() { cancelled <- session.Cancel(context.Background(), nil) }()
+		go func() { cancelled <- session.Cancel(t.Context(), nil) }()
 		<-startedCancel
 
 		// The agent answers the old turn first, which is exactly the ordering that
@@ -557,7 +546,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 
 		// A prompt started now waits for the cancellation rather than being sent
 		// ahead of it, where the agent would apply that cancellation to this turn.
-		waited, giveUp := context.WithTimeout(context.Background(), time.Second)
+		waited, giveUp := context.WithTimeout(t.Context(), time.Second)
 		defer giveUp()
 		if _, err := promptAndWait(waited, session, &acp.PromptParams{}); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("a prompt did not wait out the unsent cancellation of the previous turn: %v", err)
@@ -571,7 +560,7 @@ func TestACancellationThatHasNotBeenSentStillHoldsItsTurn(t *testing.T) {
 
 		next := make(chan error, 1)
 		go func() {
-			_, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+			_, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 			next <- err
 		}()
 		second := expectCall(ctx, t, stream, "session/prompt")

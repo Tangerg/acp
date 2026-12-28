@@ -55,16 +55,16 @@ func TestReopenedSessionUsesTheIdentitySentToTheAgent(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewAgent: %v", err)
 	}
 	conn := connectPeers(t, testClient(t), agent)
 	loaded, _, err := conn.LoadSession(t.Context(), load)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("conn.LoadSession: %v", err)
 	}
 	resumed, _, err := conn.ResumeSession(t.Context(), resume)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("conn.ResumeSession: %v", err)
 	}
 	if loaded.ID() != original || resumed.ID() != original {
 		t.Fatalf("load and resume returned %q and %q, want %q", loaded.ID(), resumed.ID(), original)
@@ -100,7 +100,7 @@ func TestAnAgentCanFinishSessionOperationsAfterTheWaiterLeaves(t *testing.T) {
 					},
 				})
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("NewAgent: %v", err)
 				}
 				session := connectAndOpen(t, testClient(t), agent)
 				ctx, cancel := context.WithCancel(t.Context())
@@ -164,7 +164,7 @@ func TestTheLifecycleHandlersAdvertiseThemselves(t *testing.T) {
 func TestTheLifecycleOperationsRoundTrip(t *testing.T) {
 	served := make(chan string, 8)
 	conn := connectAndOpen(t, testClient(t), lifecycleAgent(t, served)).Conn()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	if _, err := conn.Logout(ctx, nil); err != nil {
 		t.Fatalf("Logout: %v", err)
@@ -230,7 +230,7 @@ func TestTheLifecycleOperationsRoundTrip(t *testing.T) {
 // capability, rather than spending a round trip to be told the same thing.
 func TestTheLifecycleOperationsAreRefusedWhenUnadvertised(t *testing.T) {
 	conn := connectAndOpen(t, testClient(t), testAgent(t, nil)).Conn()
-	ctx := context.Background()
+	ctx := t.Context()
 	session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{Cwd: "/w", MCPServers: []acp.MCPServer{}})
 	if err != nil {
 		t.Fatalf("NewSession: %v", err)
@@ -274,11 +274,7 @@ func TestClosingASessionCancelsItsTurn(t *testing.T) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		},
-		CloseSession: func(
-			_ context.Context,
-			session *acp.AgentSession,
-			_ *acp.CloseSessionRequest,
-		) (*acp.CloseSessionResponse, error) {
+		CloseSession: func(_ context.Context, session *acp.AgentSession, _ *acp.CloseSessionRequest) (*acp.CloseSessionResponse, error) {
 			closed <- session.ID()
 			return &acp.CloseSessionResponse{}, nil
 		},
@@ -291,7 +287,7 @@ func TestClosingASessionCancelsItsTurn(t *testing.T) {
 	prompted := make(chan *acp.PromptResponse, 1)
 	failed := make(chan error, 1)
 	go func() {
-		response, err := promptAndWait(context.Background(), session, &acp.PromptParams{})
+		response, err := promptAndWait(t.Context(), session, &acp.PromptParams{})
 		if err != nil {
 			failed <- err
 			return
@@ -303,7 +299,7 @@ func TestClosingASessionCancelsItsTurn(t *testing.T) {
 	// otherwise this test would race the prompt onto the wire.
 	<-running
 
-	if _, err := session.Close(context.Background(), nil); err != nil {
+	if _, err := session.Close(t.Context(), nil); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 	if got := <-closed; got != testSessionID {
@@ -338,11 +334,7 @@ func lifecycleAgent(t *testing.T, served chan<- string) *acp.Agent {
 			record("logout")
 			return &acp.LogoutResponse{}, nil
 		},
-		ListSessions: func(
-			_ context.Context,
-			_ *acp.AgentConn,
-			request *acp.ListSessionsRequest,
-		) (*acp.ListSessionsResponse, error) {
+		ListSessions: func(_ context.Context, _ *acp.AgentConn, request *acp.ListSessionsRequest) (*acp.ListSessionsResponse, error) {
 			record("list")
 			if cursor, paging := request.Cursor.Get(); paging {
 				if cursor != "page-2" {
@@ -355,38 +347,22 @@ func lifecycleAgent(t *testing.T, served chan<- string) *acp.Agent {
 				NextCursor: acp.OptValue("page-2"),
 			}, nil
 		},
-		DeleteSession: func(
-			_ context.Context,
-			session *acp.AgentSession,
-			request *acp.DeleteSessionRequest,
-		) (*acp.DeleteSessionResponse, error) {
+		DeleteSession: func(_ context.Context, session *acp.AgentSession, request *acp.DeleteSessionRequest) (*acp.DeleteSessionResponse, error) {
 			record("delete")
 			if session.ID() != request.SessionID {
 				t.Errorf("the delete handle names %q, request names %q", session.ID(), request.SessionID)
 			}
 			return &acp.DeleteSessionResponse{}, nil
 		},
-		ResumeSession: func(
-			context.Context,
-			*acp.AgentSession,
-			*acp.ResumeSessionRequest,
-		) (*acp.ResumeSessionResponse, error) {
+		ResumeSession: func(context.Context, *acp.AgentSession, *acp.ResumeSessionRequest) (*acp.ResumeSessionResponse, error) {
 			record("resume")
 			return &acp.ResumeSessionResponse{}, nil
 		},
-		CloseSession: func(
-			context.Context,
-			*acp.AgentSession,
-			*acp.CloseSessionRequest,
-		) (*acp.CloseSessionResponse, error) {
+		CloseSession: func(context.Context, *acp.AgentSession, *acp.CloseSessionRequest) (*acp.CloseSessionResponse, error) {
 			record("close")
 			return &acp.CloseSessionResponse{}, nil
 		},
-		SetConfigOption: func(
-			_ context.Context,
-			_ *acp.AgentSession,
-			request *acp.SetSessionConfigOptionRequest,
-		) (*acp.SetSessionConfigOptionResponse, error) {
+		SetConfigOption: func(_ context.Context, _ *acp.AgentSession, request *acp.SetSessionConfigOptionRequest) (*acp.SetSessionConfigOptionResponse, error) {
 			record("set_config_option")
 			if request.ConfigID != "verbosity" {
 				t.Errorf("the option came through as %q", request.ConfigID)
@@ -412,7 +388,7 @@ func hasValue[T any](option acp.Opt[T]) bool {
 // round trip is the reason — and only the wire can say whether it was.
 func TestAnUnadvertisedCallIsNotSent(t *testing.T) {
 	clientSide, agentSide := acp.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	agentConn, err := testAgent(t, nil).Connect(ctx, agentSide)
 	if err != nil {

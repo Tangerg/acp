@@ -21,7 +21,7 @@ const deadlockGuard = 30 * time.Second
 func connectRawAgent(t *testing.T, agent *Agent) (Connection, *AgentConn) {
 	t.Helper()
 	clientSide, agentSide := NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 	agentConn, err := agent.Connect(ctx, agentSide)
 	if err != nil {
 		t.Fatalf("Agent.Connect: %v", err)
@@ -63,9 +63,7 @@ func newTestClientConnWith(t *testing.T, config ClientConfig) *ClientConn {
 		config.SessionUpdate = func(context.Context, *ClientConn, *SessionNotification) {}
 	}
 	if config.RequestPermission == nil {
-		config.RequestPermission = func(context.Context, *ClientConn, *RequestPermissionRequest) (
-			*RequestPermissionResponse, error,
-		) {
+		config.RequestPermission = func(context.Context, *ClientConn, *RequestPermissionRequest) (*RequestPermissionResponse, error) {
 			return cancelledPermission(), nil
 		}
 	}
@@ -90,7 +88,7 @@ func rawNotification(method, params string) *jsonrpc.Request {
 
 func readRawErrorCode(t *testing.T, stream Connection) ErrorCode {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), deadlockGuard)
+	ctx, cancel := context.WithTimeout(t.Context(), deadlockGuard)
 	defer cancel()
 
 	message, err := stream.Read(ctx)

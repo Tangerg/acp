@@ -41,7 +41,7 @@ type zedTranscript struct {
 func TestTheBytesARealEditorSent(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("testdata", "zed", "*.json"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("filepath.Glob: %v", err)
 	}
 	if len(files) == 0 {
 		t.Fatal("no recorded editor transcripts")
@@ -52,11 +52,11 @@ func TestTheBytesARealEditorSent(t *testing.T) {
 			//nolint:gosec // the path is a glob result under testdata.
 			data, err := os.ReadFile(file)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.ReadFile: %v", err)
 			}
 			var transcript zedTranscript
 			if err := json.Unmarshal(data, &transcript); err != nil {
-				t.Fatal(err)
+				t.Fatalf("json.Unmarshal: %v", err)
 			}
 			if transcript.Provenance.Client == "" || transcript.Provenance.ClientVersion == "" {
 				t.Fatal("a transcript without provenance is an anecdote")

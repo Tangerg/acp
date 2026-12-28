@@ -36,7 +36,7 @@ func TestPermissionRequestsShareOneInputOwner(t *testing.T) {
 		go func() {
 			answer, err := prompt.requestPermission(ctx, nil, permissionRequest("first"))
 			if err != nil {
-				t.Error(err)
+				t.Errorf("prompt.requestPermission: %v", err)
 			}
 			first <- answer
 		}()
@@ -44,7 +44,7 @@ func TestPermissionRequestsShareOneInputOwner(t *testing.T) {
 		go func() {
 			answer, err := prompt.requestPermission(ctx, nil, permissionRequest("second"))
 			if err != nil {
-				t.Error(err)
+				t.Errorf("prompt.requestPermission: %v", err)
 			}
 			second <- answer
 		}()
@@ -53,14 +53,14 @@ func TestPermissionRequestsShareOneInputOwner(t *testing.T) {
 			t.Fatal("displayed another question before the first answer")
 		}
 		if _, err := io.WriteString(writer, "1\n"); err != nil {
-			t.Fatal(err)
+			t.Fatalf("io.WriteString: %v", err)
 		}
 		if answer := <-first; answer.Outcome.(*acp.SelectedPermissionOutcome).OptionID != "allow" {
 			t.Fatalf("first answer = %#v", answer)
 		}
 		synctest.Wait()
 		if _, err := io.WriteString(writer, "2\n"); err != nil {
-			t.Fatal(err)
+			t.Fatalf("io.WriteString: %v", err)
 		}
 		if answer := <-second; answer.Outcome.(*acp.SelectedPermissionOutcome).OptionID != "deny" {
 			t.Fatalf("second answer = %#v", answer)
@@ -83,7 +83,7 @@ func TestCancelledPermissionDiscardsItsLateLine(t *testing.T) {
 		go func() {
 			answer, err := prompt.requestPermission(firstCtx, nil, permissionRequest("cancelled question"))
 			if err != nil {
-				t.Error(err)
+				t.Errorf("prompt.requestPermission: %v", err)
 			}
 			first <- answer
 		}()
@@ -102,7 +102,7 @@ func TestCancelledPermissionDiscardsItsLateLine(t *testing.T) {
 		go func() {
 			answer, err := prompt.requestPermission(ctx, nil, permissionRequest("next question"))
 			if err != nil {
-				t.Error(err)
+				t.Errorf("prompt.requestPermission: %v", err)
 			}
 			second <- answer
 		}()
@@ -111,7 +111,7 @@ func TestCancelledPermissionDiscardsItsLateLine(t *testing.T) {
 			t.Fatal("next question became visible while an old read still owned its answer")
 		}
 		if _, err := io.WriteString(writer, "1\n"); err != nil {
-			t.Fatal(err)
+			t.Fatalf("io.WriteString: %v", err)
 		}
 		synctest.Wait()
 		select {
@@ -123,7 +123,7 @@ func TestCancelledPermissionDiscardsItsLateLine(t *testing.T) {
 			t.Fatal("draining the old answer did not advance the prompt")
 		}
 		if _, err := io.WriteString(writer, "2\n"); err != nil {
-			t.Fatal(err)
+			t.Fatalf("io.WriteString: %v", err)
 		}
 		if answer := <-second; answer.Outcome.(*acp.SelectedPermissionOutcome).OptionID != "deny" {
 			t.Fatalf("next answer = %#v", answer)
@@ -143,7 +143,7 @@ func TestPermissionAcceptsACompleteChoiceAtEOF(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			answer, err := choosePermission(bufio.NewReader(strings.NewReader(test.input)), io.Discard, permissionRequest("append"))
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("choosePermission: %v", err)
 			}
 			if got := answer.Outcome.(*acp.SelectedPermissionOutcome).OptionID; got != test.want {
 				t.Fatalf("selected %q, want %q", got, test.want)

@@ -42,8 +42,9 @@ type obligation struct {
 	how string
 }
 
-// Keyed by the sentence as normativeClauses extracts it. Quoting in full is the
-// point: a reviewer compares a row against the standard without leaving the file.
+// obligations is keyed by the sentence as normativeClauses extracts it. Quoting in
+// full is the point: a reviewer compares a row against the standard without
+// leaving the file.
 var obligations = map[string]obligation{
 	"A supplied path MUST be absolute.": {
 		ownedHere,
@@ -357,8 +358,9 @@ func TestEveryNormativeClauseInTheSchemaIsClassified(t *testing.T) {
 
 var normative = regexp.MustCompile(`\b(MUST NOT|MUST|SHOULD NOT|SHOULD)\b`)
 
-// Reads the vendored schema rather than a copy: a copy would be a second thing to
-// keep in step with upstream, and noticing upstream move is the point.
+// normativeClauses reads the vendored schema rather than a copy: a copy would be a
+// second thing to keep in step with upstream, and noticing upstream move is the
+// point.
 func normativeClauses(t *testing.T) []string {
 	t.Helper()
 
@@ -400,8 +402,9 @@ func normativeClauses(t *testing.T) []string {
 	return clauses
 }
 
-// Splits on a full stop that ends a word rather than one inside `session/new` or a
-// version number, which is the whole of what the schema's prose needs.
+// sentences splits on a full stop that ends a word rather than one inside
+// `session/new` or a version number, which is the whole of what the schema's prose
+// needs.
 func sentences(text string) []string {
 	text = strings.Join(strings.Fields(text), " ")
 	var out []string

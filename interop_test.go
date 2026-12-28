@@ -35,7 +35,7 @@ func TestInteroperabilityWithTheReferenceImplementation(t *testing.T) {
 	dir := filepath.Join("testdata", "interop")
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("filepath.Glob: %v", err)
 	}
 	if len(files) != len(interop.Scenarios) {
 		t.Fatalf("%d transcripts for %d scenarios", len(files), len(interop.Scenarios))
@@ -45,11 +45,11 @@ func TestInteroperabilityWithTheReferenceImplementation(t *testing.T) {
 			//nolint:gosec // the scenarios declare filenames under testdata.
 			raw, err := os.ReadFile(filepath.Join(dir, scenario.File))
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("os.ReadFile: %v", err)
 			}
 			var recorded interop.Transcript
 			if err := json.Unmarshal(raw, &recorded); err != nil {
-				t.Fatal(err)
+				t.Fatalf("json.Unmarshal: %v", err)
 			}
 			if recorded.Scenario != scenario.Name || recorded.Provenance.Commit == "" || recorded.Provenance.Version == "" || recorded.Provenance.Schema == "" {
 				t.Fatalf("missing provenance or wrong scenario in %s", scenario.File)
@@ -59,10 +59,10 @@ func TestInteroperabilityWithTheReferenceImplementation(t *testing.T) {
 			script := &scriptedTransport{messages: recorded.Messages}
 			observed, playErr := scenario.Run(ctx, script)
 			if err := script.err(); err != nil {
-				t.Fatal(err)
+				t.Fatalf("script.err: %v", err)
 			}
 			if playErr != nil {
-				t.Fatal(playErr)
+				t.Fatalf("scenario.Run: %v", playErr)
 			}
 			if !reflect.DeepEqual(observed, recorded.Observed) {
 				t.Fatalf("observations = %+v, want %+v", observed, recorded.Observed)
