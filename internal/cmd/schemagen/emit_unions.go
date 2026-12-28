@@ -38,7 +38,7 @@ func (e *emitter) stringUnion(def *Def, body *stringEnumBody) {
 	e.printf("%stype %s string\n\n", comment("", doc), def.GoName)
 	e.enumConstants(def, &body.enumeration, stringSpelling)
 	if body.Open {
-		e.namedValueUnmarshal(def, &ValueType{Kind: vScalar, Go: goString})
+		e.namedValueUnmarshal(def, &ValueType{Kind: valueScalar, Go: goString})
 		return
 	}
 	e.closedEnumCodec(def, &body.enumeration, stringSpelling)
@@ -97,7 +97,7 @@ func (e *emitter) closedEnumCodec(def *Def, values *enumeration, spelling enumSp
 	e.printf("\tvalue, err := wire.UnmarshalValue[%s](data)\n", spelling.base)
 	e.printf("\tif err != nil {\n\t\treturn err\n\t}\n")
 	e.printf("\tparsed := %s(value)\n", def.GoName)
-	e.printf("\tif invalid := parsed.validate(); invalid != nil {\n\t\treturn invalid\n\t}\n")
+	e.printf("\tif validateErr := parsed.validate(); validateErr != nil {\n\t\treturn validateErr\n\t}\n")
 	e.printf("\t*x = parsed\n\treturn nil\n}\n\n")
 
 	names := make([]string, len(values.Values))
@@ -113,9 +113,10 @@ func (e *emitter) closedEnumCodec(def *Def, values *enumeration, spelling enumSp
 
 // -- value unions ------------------------------------------------------------
 
-// A value union's arms are different JSON shapes, so there is no discriminant to
-// read. They are tried in schema order and the first that decodes wins, except
-// that the null arm goes first, because every other arm's decoder refuses null.
+// valueUnion emits a union whose arms are different JSON shapes, so there is no
+// discriminant to read. They are tried in schema order and the first that decodes
+// wins, except that the null arm goes first, because every other arm's decoder
+// refuses null.
 func (e *emitter) valueUnion(def *Def, body *valueUnionBody) {
 	doc := unionDoc(def.GoName, armTypes(body.Arms), def.Description)
 	doc = append(doc, "",
@@ -151,8 +152,8 @@ func (e *emitter) valueUnion(def *Def, body *valueUnionBody) {
 	e.printf("\n\treturn nil, errors.New(\"acp: no %s arm matches this value\")\n}\n\n", def.GoName)
 }
 
-// The null arm carries nothing, so it is a type only so that it can implement the
-// union's interface. It needs its own codec: the generic one refuses null.
+// nullArm emits an arm that carries nothing, a type only so that it can implement
+// the union's interface. It needs its own codec: the generic one refuses null.
 func (e *emitter) nullArm(def *Def) {
 	e.printf("%stype %s struct{}\n\n", comment("", def.Doc), def.GoName)
 	e.printf("func (%s) MarshalJSON() ([]byte, error) {\n\treturn []byte(\"null\"), nil\n}\n\n", def.GoName)
@@ -231,9 +232,10 @@ func (e *emitter) unionMarshalDefaults(def *Def) {
 	e.printf("\t}\n}\n\n")
 }
 
-// An interface holding a nil arm is not nil in Go, but it is still no value on
-// the wire. Rejecting it in every generated union makes the invariant hold for
-// all of them rather than for the ones a caller happens to inspect.
+// rejectNilUnionArm refuses an interface holding a nil arm, which is not nil in Go
+// but is still no value on the wire. Rejecting it in every generated union makes
+// the invariant hold for all of them rather than for the ones a caller happens to
+// inspect.
 func (e *emitter) rejectNilUnionArm(union *Def, arm *Arm) {
 	e.printf("\t\tif value == nil {\n")
 	e.printf("\t\t\treturn nil, errors.New(\"acp: %s holds a nil *%s arm\")\n", union.GoName, arm.GoType)
@@ -281,7 +283,7 @@ func (e *emitter) unionUnmarshal(def *Def, body *objectUnionBody) {
 	e.printf("\n\ttag, ok := wire.Tag(object, %q)\n", body.Discriminant)
 	e.printf("\tif !ok {\n")
 	if absent != nil {
-		e.decodeArm(absent, "\t\t")
+		e.decodeArm(absent)
 	} else {
 		e.printf("\t\treturn nil, wire.At(%q, wire.ErrRequired)\n", body.Discriminant)
 	}
@@ -289,13 +291,13 @@ func (e *emitter) unionUnmarshal(def *Def, body *objectUnionBody) {
 	if len(tagged) == 1 {
 		// A one-case switch is a conditional spelled the long way.
 		e.printf("\tif tag == %s {\n", tagged[0].TagConst)
-		e.decodeArm(tagged[0], "\t\t")
+		e.decodeArm(tagged[0])
 		e.printf("\t}\n")
 	} else if len(tagged) > 1 {
 		e.printf("\tswitch tag {\n")
 		for _, arm := range tagged {
 			e.printf("\tcase %s:\n", arm.TagConst)
-			e.decodeArm(arm, "\t\t")
+			e.decodeArm(arm)
 		}
 		e.printf("\t}\n")
 	}
@@ -303,22 +305,25 @@ func (e *emitter) unionUnmarshal(def *Def, body *objectUnionBody) {
 		e.printf("%s", comment("\t", []string{
 			"A discriminant no known arm claims, which is the catch-all's `not` clause.",
 		}))
-		e.decodeArm(catchAll, "\t")
+		e.decodeArm(catchAll)
 		e.printf("}\n\n")
 		return
 	}
 	e.printf("\treturn nil, fmt.Errorf(\"acp: %%q is not a %s the schema defines\", tag)\n}\n\n", def.GoName)
 }
 
-func (e *emitter) decodeArm(arm *Arm, indent string) {
-	e.printf("%svalue, err := wire.UnmarshalValue[%s](data)\n", indent, arm.GoType)
-	e.printf("%sif err != nil {\n%s\treturn nil, err\n%s}\n", indent, indent, indent)
-	e.printf("%sreturn &value, nil\n", indent)
+// decodeArm emits the statements that decode into one arm and return it. goFile
+// indents them to the depth they land at.
+func (e *emitter) decodeArm(arm *Arm) {
+	e.printf("value, err := wire.UnmarshalValue[%s](data)\n", arm.GoType)
+	e.printf("if err != nil {\nreturn nil, err\n}\n")
+	e.printf("return &value, nil\n")
 }
 
-// Untagged anyOf alternatives can match even when a known tag's payload is
-// malformed. Schema order resolves overlapping successes; catch-all arms still
-// enforce their own exclusions rather than absorbing malformed known arms.
+// overlappingUnionArms emits a decoder for untagged anyOf alternatives, which can
+// match even when a known tag's payload is malformed. Schema order resolves
+// overlapping successes; catch-all arms still enforce their own exclusions rather
+// than absorbing malformed known arms.
 func (e *emitter) overlappingUnionArms(def *Def, body *objectUnionBody, tagged, guarded bool) {
 	if tagged {
 		e.printf("\ttag, hasTag := wire.Tag(object, %q)\n", body.Discriminant)
@@ -326,24 +331,20 @@ func (e *emitter) overlappingUnionArms(def *Def, body *objectUnionBody, tagged, 
 		e.printf("\t_, hasTag := wire.Tag(object, %q)\n", body.Discriminant)
 	}
 	for _, arm := range body.Arms {
-		indent := "\t"
+		guard := ""
 		switch {
 		case arm.TagConst != "":
-			e.printf("\n\tif hasTag && tag == %s {\n", arm.TagConst)
-			indent += "\t"
+			guard = "hasTag && tag == " + arm.TagConst
 		case arm.CatchAll:
-			e.printf("\n\tif hasTag {\n")
-			indent += "\t"
+			guard = "hasTag"
 		case arm.Untagged:
-			e.printf("\n\tif !hasTag {\n")
-			indent += "\t"
-		default:
-			e.printf("\n")
+			guard = "!hasTag"
 		}
-		e.printf("%sif value, err := wire.UnmarshalValue[%s](data); err == nil {\n", indent, arm.GoType)
-		e.printf("%s\treturn &value, nil\n%s}\n", indent, indent)
-		if arm.TagConst != "" || arm.CatchAll || arm.Untagged {
-			e.printf("\t}\n")
+		decode := fmt.Sprintf("if value, err := wire.UnmarshalValue[%s](data); err == nil {\nreturn &value, nil\n}\n", arm.GoType)
+		if guard == "" {
+			e.printf("\n%s", decode)
+		} else {
+			e.printf("\nif %s {\n%s}\n", guard, decode)
 		}
 	}
 	e.printf("\n\treturn nil, errors.New(\"acp: no %s arm matches this value\")\n", def.GoName)

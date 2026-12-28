@@ -67,8 +67,8 @@ type Schema struct {
 	Keywords []string `json:"-"`
 }
 
-// Field tags select the destination for each keyword. The decoder also records
-// presence, including false and null, for the planner's constraint checks.
+// schemaFields maps each keyword to the field its tag names. The decoder also
+// records presence, including false and null, for the planner's constraint checks.
 var schemaFields = func() map[string]int {
 	fields := make(map[string]int)
 	for field := range reflect.TypeFor[Schema]().Fields() {
@@ -172,8 +172,9 @@ func (s *Schema) RefName() string {
 	return name
 }
 
-// A reference may carry documentation and a field default. Any additional
-// constraint would require a codec of its own.
+// directRef is the definition a bare reference names, or the empty string. A
+// reference may carry documentation and a field default; any additional constraint
+// would require a codec of its own.
 func (s *Schema) directRef() string {
 	if s.hasOnlyConstraints("$ref", "default") {
 		return s.RefName()
@@ -307,8 +308,8 @@ func loadDocument(data []byte) (*Document, error) {
 		if err != nil {
 			return err
 		}
-		if invalid := compiled.Validate(value); invalid != nil {
-			return fmt.Errorf("#%s: invalid default: %w", path, invalid)
+		if validateErr := compiled.Validate(value); validateErr != nil {
+			return fmt.Errorf("#%s: invalid default: %w", path, validateErr)
 		}
 		return nil
 	})

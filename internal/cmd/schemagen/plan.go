@@ -232,24 +232,24 @@ type declaredDefault struct {
 type fallbackKind int
 
 const (
-	fbNone fallbackKind = iota
-	fbAbsent
-	fbEmptySlice
-	fbDefault
+	fallbackNone fallbackKind = iota
+	fallbackAbsent
+	fallbackEmptySlice
+	fallbackDefault
 )
 
 type valueKind int
 
 const (
-	vScalar valueKind = iota
-	vRef
-	// vBound is a definition whose grammar a hand-written Go type owns.
-	vBound
-	vSlice
-	vMap
-	vMeta
-	// vAny is a property the schema constrains not at all.
-	vAny
+	valueScalar valueKind = iota
+	valueRef
+	// valueBound is a definition whose grammar a hand-written Go type owns.
+	valueBound
+	valueSlice
+	valueMap
+	valueMeta
+	// valueAny is a property the schema constrains not at all.
+	valueAny
 )
 
 // A ValueType is a property's type with nullability stripped off, because
@@ -260,8 +260,8 @@ type ValueType struct {
 	// Ident is the exported spelling of Go, which a union's selector is named
 	// after.
 	Ident   string
-	Ref     string // schema definition name, for vRef
-	IsUnion bool   // a vRef whose definition has a generated selector
+	Ref     string // schema definition name, for valueRef
+	IsUnion bool   // a valueRef whose definition has a generated selector
 	// Format is the schema's `format` for a string, enforced by the codec.
 	Format    string
 	MinLength uint64
@@ -474,7 +474,7 @@ func checkVisibility(defs []*Def) error {
 func (v *ValueType) namedTypes() []string {
 	var named []string
 	for value := v; value != nil; value = value.Elem {
-		if value.Kind == vRef {
+		if value.Kind == valueRef {
 			named = append(named, value.Go)
 		}
 	}

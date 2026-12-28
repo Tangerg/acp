@@ -4172,8 +4172,8 @@ func (x *ElicitationSchemaType) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := ElicitationSchemaType(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -7845,8 +7845,8 @@ func (x *PermissionOptionKind) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := PermissionOptionKind(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -8081,8 +8081,8 @@ func (x *PlanEntryPriority) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := PlanEntryPriority(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -8130,8 +8130,8 @@ func (x *PlanEntryStatus) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := PlanEntryStatus(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -9802,8 +9802,8 @@ func (x *Role) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := Role(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -12836,8 +12836,8 @@ func (x *StopReason) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := StopReason(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -12885,8 +12885,8 @@ func (x *StringFormat) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := StringFormat(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -14529,8 +14529,8 @@ func (x *ToolCallStatus) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := ToolCallStatus(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil
@@ -14797,8 +14797,8 @@ func (x *ToolKind) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	parsed := ToolKind(value)
-	if invalid := parsed.validate(); invalid != nil {
-		return invalid
+	if validateErr := parsed.validate(); validateErr != nil {
+		return validateErr
 	}
 	*x = parsed
 	return nil

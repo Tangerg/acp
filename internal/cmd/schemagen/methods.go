@@ -140,8 +140,9 @@ const (
 	responsePayload     payloadRole = "Response"
 )
 
-// Each envelope is named for its sender. Requests and notifications are served
-// by the recipient. Responses are sent by the serving peer.
+// routingPayloads is the role of every payload the schema's envelopes route. Each
+// envelope is named for its sender. Requests and notifications are served by the
+// recipient; responses are sent by the serving peer.
 func routingPayloads(doc *Document) (map[string]payloadRole, error) {
 	routes := make(map[string]payloadRole)
 	for _, route := range []struct {

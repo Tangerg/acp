@@ -81,8 +81,9 @@ func (p *planner) planStruct(def *Def, schema *Schema, unionOwned string) (*stru
 	return body, nil
 }
 
-// An object and its union arms use the same field rules. The union may own the
-// discriminant and the containing object may already declare common properties.
+// planFields plans the properties an object or a union arm declares, which follow
+// the same rules. The union may own the discriminant and the containing object may
+// already declare common properties.
 func (p *planner) planFields(schema *Schema, unionOwned string, common []string) ([]*Field, error) {
 	for _, name := range schema.Required {
 		if _, declared := schema.Properties[name]; !declared {
@@ -140,15 +141,15 @@ func (p *planner) planField(jsonName string, schema *Schema, required bool) (*Fi
 		Required: required,
 		// A property the schema does not constrain admits null along with
 		// everything else.
-		Nullable:      schema.Nullable() || value.Kind == vAny,
+		Nullable:      schema.Nullable() || value.Kind == valueAny,
 		Value:         value,
 		Skip:          schema.SkipInvalidItems,
 		DefaultOnNull: schema.DefaultOnNull,
 	}
-	if field.Skip && value.Kind != vSlice {
+	if field.Skip && value.Kind != valueSlice {
 		return nil, errors.New("x-deserialize-skip-invalid-items on a property that is not an array")
 	}
-	if field.DefaultOnNull && (value.Kind != vSlice && value.Kind != vMap || field.Nullable) {
+	if field.DefaultOnNull && (value.Kind != valueSlice && value.Kind != valueMap || field.Nullable) {
 		return nil, errors.New("x-deserialize-default-on-null requires a non-null array or map schema")
 	}
 
@@ -156,7 +157,7 @@ func (p *planner) planField(jsonName string, schema *Schema, required bool) (*Fi
 	switch {
 	case field.Nullable:
 		field.Opt = true
-	case field.Required, value.Kind == vSlice, hasDefault:
+	case field.Required, value.Kind == valueSlice, hasDefault:
 		// A required property always has a value; an optional array uses nil for
 		// absent; an optional property with a declared default takes that default.
 	default:
@@ -179,16 +180,16 @@ func (p *planner) planField(jsonName string, schema *Schema, required bool) (*Fi
 func planFallback(field *Field, schema *Schema, hasDefault bool) error {
 	switch {
 	case !schema.DefaultOnError:
-		field.Fallback = fbNone
+		field.Fallback = fallbackNone
 	case hasDefault:
-		field.Fallback = fbDefault
+		field.Fallback = fallbackDefault
 	// An array recovers to an empty array only when it cannot be null: an array
 	// that may be null has somewhere else to go. The reference implementation
 	// reaches the same answer for every property in the schema.
-	case field.Value.Kind == vSlice && !field.Nullable:
-		field.Fallback = fbEmptySlice
+	case field.Value.Kind == valueSlice && !field.Nullable:
+		field.Fallback = fallbackEmptySlice
 	case field.Opt:
-		field.Fallback = fbAbsent
+		field.Fallback = fallbackAbsent
 	default:
 		return fmt.Errorf(
 			"x-deserialize-default-on-error with no declared default on a required %s, which has no absent "+
@@ -212,13 +213,13 @@ func (p *planner) valueType(schema *Schema) (*ValueType, error) {
 	case jsonString:
 		return stringValueType(schema)
 	case jsonBoolean:
-		return &ValueType{Kind: vScalar, Go: goBool}, nil
+		return &ValueType{Kind: valueScalar, Go: goBool}, nil
 	case jsonInteger, jsonNumber:
 		goType, err := goNumericType(schema)
 		if err != nil {
 			return nil, err
 		}
-		return &ValueType{Kind: vScalar, Go: goType}, nil
+		return &ValueType{Kind: valueScalar, Go: goType}, nil
 	case jsonArray:
 		if schema.Items == nil {
 			return nil, errors.New("an array with no items schema")
@@ -227,12 +228,12 @@ func (p *planner) valueType(schema *Schema) (*ValueType, error) {
 		if err != nil {
 			return nil, fmt.Errorf("items: %w", err)
 		}
-		return &ValueType{Kind: vSlice, Go: "[]" + elem.Go, Elem: elem}, nil
+		return &ValueType{Kind: valueSlice, Go: "[]" + elem.Go, Elem: elem}, nil
 	case jsonObject:
 		return p.objectValueType(schema)
 	case "":
 		if schema.hasOnlyConstraints() {
-			return &ValueType{Kind: vAny, Go: "json.RawMessage"}, nil
+			return &ValueType{Kind: valueAny, Go: "json.RawMessage"}, nil
 		}
 		return nil, fmt.Errorf("unimplemented property shape: keywords %v", schema.Keywords)
 	default:
@@ -242,7 +243,7 @@ func (p *planner) valueType(schema *Schema) (*ValueType, error) {
 
 func (p *planner) refValueType(ref string) (*ValueType, error) {
 	if binding, ok := p.manifest.Bindings[ref]; ok {
-		return &ValueType{Kind: vBound, Go: binding.GoType}, nil
+		return &ValueType{Kind: valueBound, Go: binding.GoType}, nil
 	}
 	if _, ok := p.doc.Defs[ref]; !ok {
 		return nil, fmt.Errorf("$ref to %q, which the schema does not define", ref)
@@ -255,7 +256,7 @@ func (p *planner) refValueType(ref string) (*ValueType, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ValueType{Kind: vRef, Go: def.GoName, Ident: def.Ident, Ref: ref, IsUnion: shape.isUnion()}, nil
+	return &ValueType{Kind: valueRef, Go: def.GoName, Ident: def.Ident, Ref: ref, IsUnion: shape.isUnion()}, nil
 }
 
 // checkBinding holds a bound definition to the shape its Go type owns, so a
@@ -307,7 +308,7 @@ func (p *planner) objectValueType(schema *Schema) (*ValueType, error) {
 	}
 	switch {
 	case schema.AdditionalProperties.IsTrue():
-		return &ValueType{Kind: vMeta, Go: "Meta"}, nil
+		return &ValueType{Kind: valueMeta, Go: "Meta"}, nil
 	case schema.AdditionalProperties != nil && schema.AdditionalProperties.Schema != nil:
 		// additionalProperties carrying a schema is a map whose values have that
 		// type. JSON object keys are strings, so there is no key type to resolve.
@@ -315,14 +316,14 @@ func (p *planner) objectValueType(schema *Schema) (*ValueType, error) {
 		if err != nil {
 			return nil, fmt.Errorf("additionalProperties: %w", err)
 		}
-		return &ValueType{Kind: vMap, Go: "map[string]" + elem.Go, Elem: elem}, nil
+		return &ValueType{Kind: valueMap, Go: "map[string]" + elem.Go, Elem: elem}, nil
 	default:
 		return nil, errors.New("an inline object is not implemented; the schema names its object types")
 	}
 }
 
 func stringValueType(schema *Schema) (*ValueType, error) {
-	value := &ValueType{Kind: vScalar, Go: goString}
+	value := &ValueType{Kind: valueScalar, Go: goString}
 	if schema.MinLength != nil {
 		value.MinLength = *schema.MinLength
 	}
@@ -398,9 +399,9 @@ func checkUnionIsRouted(value *ValueType) error {
 // zero value, which is the absent state, not that property's own default.
 func (p *planner) defaultLiteral(value *ValueType, raw json.RawMessage) (string, error) {
 	switch value.Kind {
-	case vScalar:
+	case valueScalar:
 		return scalarLiteral(value.Go, raw)
-	case vSlice:
+	case valueSlice:
 		var items []json.RawMessage
 		if err := json.Unmarshal(raw, &items); err != nil {
 			return "", fmt.Errorf("default %s is not an array: %w", raw, err)
@@ -414,7 +415,7 @@ func (p *planner) defaultLiteral(value *ValueType, raw json.RawMessage) (string,
 			parts[i] = part
 		}
 		return value.Go + "{" + strings.Join(parts, ", ") + "}", nil
-	case vMap:
+	case valueMap:
 		var entries map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &entries); err != nil {
 			return "", fmt.Errorf("default %s is not an object: %w", raw, err)
@@ -428,7 +429,7 @@ func (p *planner) defaultLiteral(value *ValueType, raw json.RawMessage) (string,
 			parts = append(parts, strconv.Quote(key)+": "+part)
 		}
 		return value.Go + "{" + strings.Join(parts, ", ") + "}", nil
-	case vRef:
+	case valueRef:
 		return p.refDefaultLiteral(value, raw)
 	default:
 		return "", fmt.Errorf("a declared default on a %s is not implemented", value.Go)

@@ -154,8 +154,8 @@ func fieldType(field *Field) string {
 
 // -- unconstrained values ----------------------------------------------------
 
-// A definition the schema constrains not at all is the raw bytes under a name of
-// its own. The codec is explicit because a named type does not inherit
+// rawValue emits a definition the schema constrains not at all: the raw bytes under
+// a name of its own. The codec is explicit because a named type does not inherit
 // json.RawMessage's, and the bytes would otherwise encode as base64.
 func (e *emitter) rawValue(def *Def) {
 	e.printf("%stype %s json.RawMessage\n\n", comment("", def.Doc), def.GoName)
@@ -272,7 +272,6 @@ func (e *emitter) structUnmarshal(def *Def, body *structBody) {
 
 func (e *emitter) fieldUnmarshal(field *Field) {
 	e.printf("\n\tif raw, ok := object[%q]; ok {\n", field.JSONName)
-	body := "\t\t"
 	hasNullCase := field.DefaultOnNull || field.Opt && field.Nullable
 	if hasNullCase {
 		e.printf("\t\tif wire.IsNull(raw) {\n")
@@ -282,19 +281,17 @@ func (e *emitter) fieldUnmarshal(field *Field) {
 			e.printf("\t\t\tx.%s = OptNull[%s]()\n", field.GoName, field.Value.Go)
 		}
 		e.printf("\t\t} else {\n")
-		body = "\t\t\t"
 	}
 
-	e.printf("%svalue, err := %s\n", body, decodeExpr(field, "raw"))
+	// goFile formats the result, so a body whose depth varies is not indented here.
+	e.printf("value, err := %s\n", decodeExpr(field, "raw"))
 	switch field.Fallback {
-	case fbNone:
-		e.printf("%sif err != nil {\n%s\treturn wire.At(%q, err)\n%s}\n", body, body, field.JSONName, body)
-		e.printf("%s%s\n", body, assign(field, "value"))
-	case fbAbsent:
-		e.printf("%sif err == nil {\n%s\t%s\n%s}\n", body, body, assign(field, "value"), body)
-	case fbDefault, fbEmptySlice:
-		e.printf("%sif err != nil {\n%s\tvalue = %s\n%s}\n", body, body, fallbackLiteral(field), body)
-		e.printf("%s%s\n", body, assign(field, "value"))
+	case fallbackNone:
+		e.printf("if err != nil {\nreturn wire.At(%q, err)\n}\n%s\n", field.JSONName, assign(field, "value"))
+	case fallbackAbsent:
+		e.printf("if err == nil {\n%s\n}\n", assign(field, "value"))
+	case fallbackDefault, fallbackEmptySlice:
+		e.printf("if err != nil {\nvalue = %s\n}\n%s\n", fallbackLiteral(field), assign(field, "value"))
 	default:
 		panic(fmt.Sprintf("schemagen: no decoder for fallback %d", field.Fallback))
 	}
@@ -319,7 +316,7 @@ func assign(field *Field, value string) string {
 
 // fallbackLiteral is what a malformed property recovers to, in its value type.
 func fallbackLiteral(field *Field) string {
-	if field.Fallback == fbDefault {
+	if field.Fallback == fallbackDefault {
 		return field.Default.Literal
 	}
 	return field.Value.Go + "{}"
@@ -342,7 +339,7 @@ func absentAssignment(field *Field) string {
 func decodeExpr(field *Field, input string) string {
 	value := field.Value
 	switch {
-	case value.Kind == vSlice:
+	case value.Kind == valueSlice:
 		elem := value.Elem
 		switch {
 		case elem.IsUnion && field.Skip:
@@ -356,14 +353,14 @@ func decodeExpr(field *Field, input string) string {
 		}
 	// A map of unions needs the union's generated function for the same reason
 	// an array of them does.
-	case value.Kind == vMap && value.Elem.IsUnion:
+	case value.Kind == valueMap && value.Elem.IsUnion:
 		return fmt.Sprintf("wire.UnmarshalMapFunc(%s, unmarshal%s)", input, value.Elem.Ident)
-	case value.Kind == vMap:
+	case value.Kind == valueMap:
 		return fmt.Sprintf("wire.UnmarshalMap[%s](%s)", value.Elem.Go, input)
 	case value.IsUnion:
 		return fmt.Sprintf("unmarshal%s(%s)", value.Ident, input)
 	// A bound type owns its whole grammar, including whether null is a value.
-	case value.Kind == vBound:
+	case value.Kind == valueBound:
 		return fmt.Sprintf("wire.UnmarshalOwned[%s](%s)", value.Go, input)
 	}
 	// A format is enforced where the value is read, so a malformed URI recovers
@@ -429,7 +426,7 @@ func (e *emitter) fieldMarshal(field *Field) {
 		e.printf("\t} else if x.%s.IsNull() {\n", field.GoName)
 		e.printf("\t\twriter.SetRaw(%q, []byte(\"null\"))\n", field.JSONName)
 		e.printf("\t}\n")
-	case field.Value.Kind == vSlice && !field.Required:
+	case field.Value.Kind == valueSlice && !field.Required:
 		// A nil optional slice is the absent state and is left out entirely; an
 		// empty one is present and encodes as [].
 		e.printf("\tif x.%s != nil {\n", field.GoName)
@@ -453,13 +450,13 @@ func (e *emitter) fieldMarshal(field *Field) {
 func encodeExpr(field *Field, input string) string {
 	value := field.Value
 	switch {
-	case value.Kind == vSlice && value.Elem.IsUnion:
+	case value.Kind == valueSlice && value.Elem.IsUnion:
 		return fmt.Sprintf("wire.MarshalSliceFunc(%s, marshal%s)", input, value.Elem.Ident)
-	case value.Kind == vSlice:
+	case value.Kind == valueSlice:
 		return fmt.Sprintf("wire.MarshalSlice(%s)", input)
-	case value.Kind == vMap && value.Elem.IsUnion:
+	case value.Kind == valueMap && value.Elem.IsUnion:
 		return fmt.Sprintf("wire.MarshalMapFunc(%s, marshal%s)", input, value.Elem.Ident)
-	case value.Kind == vMap:
+	case value.Kind == valueMap:
 		return fmt.Sprintf("wire.MarshalMap(%s)", input)
 	case value.IsUnion:
 		return fmt.Sprintf("marshal%s(%s)", value.Ident, input)

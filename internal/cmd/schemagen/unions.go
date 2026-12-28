@@ -44,7 +44,7 @@ func (p *planner) planNumberUnion(def *Def, arms []*Schema) error {
 			return err
 		}
 		if body.Base == nil {
-			body.Base = &ValueType{Kind: vScalar, Go: goType}
+			body.Base = &ValueType{Kind: valueScalar, Go: goType}
 		}
 		if body.Base.Go != goType {
 			return fmt.Errorf("arms disagree about the numeric format: %s and %s", body.Base.Go, goType)
@@ -192,7 +192,10 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 		allocated := p.arms[armKey{def.SchemaName, i}]
 		tag, _ := arm.armTag(body.Discriminant)
 		planned := &Arm{
-			Tag: tag, GoType: allocated.goType, CatchAll: arm.Not != nil && arm.Properties[body.Discriminant] != nil, Untagged: arm.isUntagged(body.Discriminant),
+			Tag:      tag,
+			GoType:   allocated.goType,
+			CatchAll: arm.Not != nil && arm.Properties[body.Discriminant] != nil,
+			Untagged: arm.isUntagged(body.Discriminant),
 		}
 		if tag != "" {
 			planned.TagConst = unexport(def.Ident) + goName(tag) + "Tag"
@@ -206,11 +209,18 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 			body.Open = true
 		}
 
+		member := objectArm{
+			allocatedArm: allocated,
+			schema:       arm,
+			union:        def,
+			discriminant: body.Discriminant,
+			common:       common,
+		}
 		var err error
 		if arm.Not != nil {
-			err = p.planFallbackArm(allocated, arm, def, body.Discriminant, siblingTags, common)
+			err = p.planFallbackArm(member, siblingTags)
 		} else {
-			err = p.planKnownArm(allocated, arm, def, body.Discriminant, common)
+			err = p.planKnownArm(member)
 		}
 		if err != nil {
 			return fmt.Errorf("arm %d: %w", i, err)
@@ -219,22 +229,27 @@ func (p *planner) planObjectUnion(def *Def, schema *Schema) error {
 	return nil
 }
 
-// A known arm can reuse its payload type only after all its fields are accounted for.
-func (p *planner) planKnownArm(
-	allocated allocatedArm,
-	arm *Schema,
-	union *Def,
-	discriminant string,
-	common []string,
-) error {
-	fields, err := p.planFields(arm, discriminant, common)
+// An objectArm is one arm of an object union together with the keys its union
+// owns, which no arm may declare for itself.
+type objectArm struct {
+	allocatedArm
+	schema       *Schema
+	union        *Def
+	discriminant string
+	common       []string
+}
+
+// planKnownArm plans an arm a discriminant constant selects. It reuses the
+// payload's own type only when the arm adds nothing to it.
+func (p *planner) planKnownArm(arm objectArm) error {
+	fields, err := p.planFields(arm.schema, arm.discriminant, arm.common)
 	if err != nil {
 		return err
 	}
 	body := &structBody{Fields: fields}
-	doc := armDoc(allocated.goType, "one arm of "+union.GoName, arm.Description)
-	if len(arm.AllOf) > 0 {
-		payload := arm.armPayload()
+	doc := armDoc(arm.goType, "one arm of "+arm.union.GoName, arm.schema.Description)
+	if len(arm.schema.AllOf) > 0 {
+		payload := arm.schema.armPayload()
 		if payload == "" {
 			return errors.New("a union arm with allOf must carry a single referenced payload")
 		}
@@ -242,24 +257,24 @@ func (p *planner) planKnownArm(
 		if planErr != nil {
 			return fmt.Errorf("%s%s: %w", definitionPointer, payload, planErr)
 		}
-		if payloadErr := checkArmPayload(target, discriminant, common); payloadErr != nil {
+		if payloadErr := checkArmPayload(target, arm.discriminant, arm.common); payloadErr != nil {
 			return payloadErr
 		}
 		if len(body.Fields) > 0 {
 			return fmt.Errorf(
 				"an arm with both a %s payload and properties of its own is not implemented", target.GoName)
 		}
-		if allocated.goType == target.GoName {
+		if arm.goType == target.GoName {
 			return nil
 		}
 		body.Embeds = target.GoName
 		doc = append(doc, "")
 		doc = append(doc, wrap("It carries "+article(target.GoName, false)+" "+target.GoName+
-			" and exists as a type of its own because more than one arm of "+union.GoName+
+			" and exists as a type of its own because more than one arm of "+arm.union.GoName+
 			" carries one: the discriminant is the only thing that tells them apart.")...)
 	}
 
-	p.add(&Def{GoName: allocated.goType, Ident: allocated.ident, Body: body, Doc: doc})
+	p.add(&Def{GoName: arm.goType, Ident: arm.ident, Body: body, Doc: doc})
 	return nil
 }
 
@@ -282,74 +297,80 @@ func checkArmPayload(payload *Def, discriminantName string, common []string) err
 	return nil
 }
 
-func (p *planner) planFallbackArm(
-	allocated allocatedArm,
-	arm *Schema,
-	union *Def,
-	discriminant string,
-	siblingTags, common []string,
-) error {
-	reserved, err := arm.reservedTags(discriminant)
+// planFallbackArm plans the arm that applies to a value none of the known arms
+// claims, which its `not` clause has to name exactly.
+func (p *planner) planFallbackArm(arm objectArm, siblingTags []string) error {
+	reserved, err := arm.schema.reservedTags(arm.discriminant)
 	if err != nil {
 		return err
 	}
 	if !sameSet(reserved, siblingTags) {
 		return fmt.Errorf("the catch-all reserves %v but the known arms claim %v", reserved, siblingTags)
 	}
-	exclusion := tagExclusion{TagProperty: discriminant, ReservedTags: reserved}
-	// A value-only fallback discards an unknown tag. Its exclusion still applies
-	// to the input, before decoding removes that property.
-	if arm.Properties[discriminant] == nil {
-		if !arm.hasOnlyConstraints("type", "properties", "required", "not") {
-			return errors.New("unsupported constraints on an untagged fallback")
-		}
-		fields, fieldErr := p.planFields(arm, "", common)
-		if fieldErr != nil {
-			return fieldErr
-		}
-		p.add(&Def{
-			GoName: allocated.goType, Ident: allocated.ident,
-			Doc:  armDoc(allocated.goType, "one arm of "+union.GoName, arm.Description),
-			Body: &structBody{Fields: fields, UntaggedFallback: &exclusion},
-		})
-		return nil
+	exclusion := tagExclusion{TagProperty: arm.discriminant, ReservedTags: reserved}
+	if arm.schema.Properties[arm.discriminant] == nil {
+		return p.planUntaggedFallback(arm, exclusion)
 	}
-	if arm.UnevaluatedProperties != nil && !arm.UnevaluatedProperties.IsTrue() {
+	return p.planCatchAll(arm, exclusion)
+}
+
+// planUntaggedFallback plans a fallback that does not declare the discriminant.
+// It discards an unknown tag, so its exclusion applies to the input, before
+// decoding removes that property.
+func (p *planner) planUntaggedFallback(arm objectArm, exclusion tagExclusion) error {
+	if !arm.schema.hasOnlyConstraints("type", "properties", "required", "not") {
+		return errors.New("unsupported constraints on an untagged fallback")
+	}
+	fields, err := p.planFields(arm.schema, "", arm.common)
+	if err != nil {
+		return err
+	}
+	p.add(&Def{
+		GoName: arm.goType,
+		Ident:  arm.ident,
+		Doc:    armDoc(arm.goType, "one arm of "+arm.union.GoName, arm.schema.Description),
+		Body:   &structBody{Fields: fields, UntaggedFallback: &exclusion},
+	})
+	return nil
+}
+
+// planCatchAll plans a fallback that declares the discriminant, and so keeps an
+// unknown tag together with the properties sent beside it.
+func (p *planner) planCatchAll(arm objectArm, exclusion tagExclusion) error {
+	schema := arm.schema
+	if schema.UnevaluatedProperties != nil && !schema.UnevaluatedProperties.IsTrue() {
 		return errors.New("a catch-all arm that does not admit its sender's properties is not implemented")
 	}
 
-	doc := armDoc(allocated.goType, "the open catch-all arm of "+union.GoName, arm.Description)
+	doc := armDoc(arm.goType, "the open catch-all arm of "+arm.union.GoName, schema.Description)
 	doc = append(doc, "")
 	doc = append(doc, wrap(fmt.Sprintf(
 		"The schema's `not` clause reserves the discriminant values %s's known arms claim, so a value carrying "+
 			"one of those is a malformed known arm rather than a custom one and does not land here. Every "+
 			"property neither this arm nor its containing object declares is kept in %s, because the schema "+
-			"gives the arm additionalProperties: those keys are the sender's payload.", union.GoName, retainedField))...)
+			"gives the arm additionalProperties: those keys are the sender's payload.",
+		arm.union.GoName, retainedField))...)
 
 	catchAll := &CatchAll{tagExclusion: exclusion}
-	fields, err := p.planFields(arm, "", common)
+	fields, err := p.planFields(schema, "", arm.common)
 	if err != nil {
 		return err
 	}
 	body := &structBody{Fields: fields, CatchAll: catchAll}
-	def := &Def{GoName: allocated.goType, Ident: allocated.ident, Doc: doc, Body: body}
 	for _, field := range fields {
 		if field.GoName == retainedField {
 			return fmt.Errorf("property %q collides with the field that retains the sender's properties", field.JSONName)
 		}
 		catchAll.ExcludedExtraKeys = append(catchAll.ExcludedExtraKeys, field.JSONName)
 	}
-	catchAll.ExcludedExtraKeys = append(catchAll.ExcludedExtraKeys, common...)
-	if !slices.Contains(catchAll.ExcludedExtraKeys, discriminant) {
-		return errors.New("a catch-all arm with no declared discriminant property")
-	}
+	catchAll.ExcludedExtraKeys = append(catchAll.ExcludedExtraKeys, arm.common...)
 
-	alternatives, err := p.catchAllRequiredGroups(arm, body)
+	alternatives, err := p.catchAllRequiredGroups(schema, body)
 	if err != nil {
 		return err
 	}
 	catchAll.Alternatives = alternatives
-	p.add(def)
+	p.add(&Def{GoName: arm.goType, Ident: arm.ident, Doc: doc, Body: body})
 	return nil
 }
 
