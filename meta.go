@@ -44,7 +44,7 @@ func (m *Meta) Set(key string, value any) error {
 	}
 	encoded, err := encodePayload(value)
 	if err != nil {
-		return fmt.Errorf("acp: encode _meta key %q: %w", key, err)
+		return fmt.Errorf("acp: encoding _meta key %q: %w", key, err)
 	}
 	if m.values == nil {
 		m.values = make(map[string]json.RawMessage)
@@ -61,7 +61,7 @@ func (m Meta) Decode(key string, target any) (bool, error) {
 		return ok, nil
 	}
 	if err := json.Unmarshal(encoded, target); err != nil {
-		return true, fmt.Errorf("acp: decode _meta key %q: %w", key, err)
+		return true, fmt.Errorf("acp: decoding _meta key %q: %w", key, err)
 	}
 	return true, nil
 }
@@ -96,17 +96,17 @@ func (m Meta) MarshalJSON() ([]byte, error) {
 
 func (m *Meta) UnmarshalJSON(data []byte) error {
 	if m == nil {
-		return errors.New("acp: decode _meta into nil Meta")
+		return errors.New("cannot decode _meta into a nil Meta")
 	}
 	if !utf8.Valid(data) {
-		return errors.New("acp: _meta contains invalid UTF-8")
+		return errors.New("_meta contains invalid UTF-8")
 	}
 	var values map[string]json.RawMessage
 	if err := json.Unmarshal(data, &values); err != nil {
 		return err
 	}
 	if values == nil {
-		return errors.New("acp: _meta must be an object")
+		return errors.New("_meta must be an object")
 	}
 	m.values = values
 	return nil

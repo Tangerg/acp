@@ -63,7 +63,7 @@ func admitted[Conn, Params, Response any](handler requestHandler[Conn, *Params, 
 			}
 			if checked, ok := any(response).(outboundChecked); ok {
 				if checkErr := checked.checkOutbound(d.negotiation.agreed()); checkErr != nil {
-					return nil, fmt.Errorf("acp: the handler for %q returned a response the negotiated capabilities do not permit: %w",
+					return nil, fmt.Errorf("the handler for %q returned a response the negotiated capabilities do not permit: %w",
 						call.Method, checkErr)
 				}
 			}

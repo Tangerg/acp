@@ -8,6 +8,10 @@ import (
 
 // [Error] is generated, because a JSON-RPC error object is a wire type; this file
 // makes it a Go error with comparable codes.
+//
+// An error names this package once, where it leaves an operation. What a codec or
+// a check on a payload reports does not, because it is nested under a property
+// path or becomes the message a peer reads.
 
 func (x *Error) Error() string {
 	data, hasData := x.Data.Get()

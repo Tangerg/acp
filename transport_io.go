@@ -174,7 +174,7 @@ func (c *ioConnection) Write(ctx context.Context, message jsonrpc.Message) error
 	}
 	data, err := jsonrpc.EncodeMessage(message)
 	if err != nil {
-		return fmt.Errorf("acp: encoding a message: %w", err)
+		return fmt.Errorf("acp: %w", err)
 	}
 	// One write, not two: a message and its newline reaching the peer separately
 	// would be visible to a reader with a timeout.

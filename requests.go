@@ -44,7 +44,7 @@ type requestClaim struct {
 	cancelled bool
 }
 
-var errDuplicateRequestID = errors.New("acp: the request reuses the id of a request still being served")
+var errDuplicateRequestID = errors.New("the request reuses the id of a request still being served")
 
 func newRequests(limit int) *requests {
 	return &requests{serving: make(map[jsonrpc.ID]*inboundRequest), limit: limit}

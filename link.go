@@ -283,7 +283,7 @@ func (l *link) send(ctx context.Context, method string, params any, observer cal
 	if err := ctx.Err(); err != nil {
 		return outboundCall{}, err
 	}
-	encoded, err := encodeParams(params)
+	encoded, err := encodeParams(method, params)
 	if err != nil {
 		return outboundCall{}, err
 	}
@@ -305,11 +305,15 @@ func (l *link) send(ctx context.Context, method string, params any, observer cal
 // encodeParams encodes a params member, which a nil argument omits. Other JSON
 // values, including null stored in extension metadata, have their own wire
 // representation.
-func encodeParams(params any) (json.RawMessage, error) {
+func encodeParams(method string, params any) (json.RawMessage, error) {
 	if params == nil {
 		return nil, nil
 	}
-	return encodePayload(params)
+	encoded, err := encodePayload(params)
+	if err != nil {
+		return nil, fmt.Errorf("acp: encoding the params of %s: %w", method, err)
+	}
+	return encoded, nil
 }
 
 func encodePayload(value any) (json.RawMessage, error) {
@@ -318,7 +322,7 @@ func encodePayload(value any) (json.RawMessage, error) {
 		return nil, err
 	}
 	if !utf8.Valid(encoded) {
-		return nil, errors.New("acp: the encoded value is not valid UTF-8")
+		return nil, errors.New("the encoded value is not valid UTF-8")
 	}
 	return encoded, nil
 }
@@ -393,7 +397,7 @@ func (l *link) notify(ctx context.Context, method string, params any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	encoded, err := encodeParams(params)
+	encoded, err := encodeParams(method, params)
 	if err != nil {
 		return err
 	}
@@ -529,5 +533,8 @@ func decodeResponse(response *jsonrpc.Response, result any) error {
 		}
 		return failure
 	}
-	return response.DecodePayload(result)
+	if err := response.DecodePayload(result); err != nil {
+		return fmt.Errorf("acp: decoding the peer's result: %w", err)
+	}
+	return nil
 }

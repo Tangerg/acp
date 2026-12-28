@@ -4,6 +4,14 @@ This file records caller-visible changes, newest first. The module is pre-1.0, s
 a minor release may change its public API. Each released entry will include
 migration instructions.
 
+## v0.8.0 — 2026-12-28
+
+- An error names this package once, at its start. Failures to encode params and
+  to decode a result now say which operation they belong to.
+- A refusal sent to the peer no longer starts its `message` with the `acp:`
+  prefix. The codes are unchanged. Branch on `errors.Is`, `errors.As` or the
+  error code; code that matches the text needs the new wording.
+
 ## v0.7.0 — 2026-12-12
 
 - Use `turn.Cancel(ctx, params)` for actions tied to a particular prompt. If

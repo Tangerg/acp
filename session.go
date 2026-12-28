@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/Tangerg/acp/jsonrpc"
@@ -210,14 +211,14 @@ func (s *AgentSession) RequestPermission(ctx context.Context, params *RequestPer
 	request := params.bind(s.id)
 	offered, err := newPermissionOptions(request.Options)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("acp: %w", err)
 	}
 	response, err := callFor[RequestPermissionResponse](ctx, &s.conn.endpoint, methodSessionRequestPermission, request)
 	if err != nil {
 		return nil, err
 	}
 	if outcomeErr := offered.check(response.Outcome); outcomeErr != nil {
-		return nil, outcomeErr
+		return nil, fmt.Errorf("acp: %w", outcomeErr)
 	}
 	return response, nil
 }

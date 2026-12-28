@@ -11,7 +11,7 @@ func newPermissionOptions(options []PermissionOption) (permissionOptions, error)
 	offered := make(permissionOptions, len(options))
 	for _, option := range options {
 		if offered[option.OptionID] {
-			return nil, fmt.Errorf("acp: permission option %q is offered more than once", option.OptionID)
+			return nil, fmt.Errorf("permission option %q is offered more than once", option.OptionID)
 		}
 		offered[option.OptionID] = true
 	}
@@ -25,7 +25,7 @@ func (o permissionOptions) check(outcome RequestPermissionOutcome) error {
 		return nil
 	}
 	if !o[selected.OptionID] {
-		return fmt.Errorf("acp: permission outcome selects option %q that was not offered", selected.OptionID)
+		return fmt.Errorf("permission outcome selects option %q that was not offered", selected.OptionID)
 	}
 	return nil
 }

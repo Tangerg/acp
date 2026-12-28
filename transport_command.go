@@ -154,14 +154,13 @@ func reapCommand(cmd *exec.Cmd, grace time.Duration) error {
 }
 
 func commandWaitError(cmd *exec.Cmd, err error) error {
-	var exitError *exec.ExitError
 	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
 		return nil
 	}
 	// A diagnostic writer can return another subprocess's ExitError. Only the
 	// state produced by this command's Wait identifies the managed agent's exit.
-	if errors.As(err, &exitError) && exitError != nil &&
-		exitError.ProcessState != nil && exitError.ProcessState == cmd.ProcessState {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr != nil &&
+		exitErr.ProcessState != nil && exitErr.ProcessState == cmd.ProcessState {
 		return nil
 	}
 	return fmt.Errorf("acp: waiting for the agent: %w", err)

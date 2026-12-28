@@ -3,8 +3,8 @@ package acp
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -158,5 +158,18 @@ func connectionEnded(cause error) error {
 	if cause == nil {
 		return ErrConnectionClosed
 	}
-	return fmt.Errorf("%w: %w", ErrConnectionClosed, cause)
+	return &connectionEndedError{cause: cause}
 }
+
+// A connectionEndedError is [ErrConnectionClosed] with the failure behind it. Wait
+// reports that failure alone, so it names the package itself, and the sentinel
+// has already done so here.
+type connectionEndedError struct {
+	cause error
+}
+
+func (e *connectionEndedError) Error() string {
+	return ErrConnectionClosed.Error() + ": " + strings.TrimPrefix(e.cause.Error(), "acp: ")
+}
+
+func (e *connectionEndedError) Unwrap() []error { return []error{ErrConnectionClosed, e.cause} }

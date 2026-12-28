@@ -119,7 +119,7 @@ func (c *AgentConn) createElicitation(ctx context.Context, params *CreateElicita
 func (c *AgentConn) createFormElicitation(ctx context.Context, request *CreateElicitationRequest, schema ElicitationSchema, parent *inboundRequest) (*CreateElicitationResponse, error) {
 	form, err := newCompiledForm(schema)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("acp: %w", err)
 	}
 	call, err := c.sendElicitation(ctx, request, parent, callObserver{})
 	if err != nil {
@@ -130,7 +130,7 @@ func (c *AgentConn) createFormElicitation(ctx context.Context, request *CreateEl
 		return nil, err
 	}
 	if answerErr := form.validateResponse(ctx, response); answerErr != nil {
-		return nil, answerErr
+		return nil, fmt.Errorf("acp: %w", answerErr)
 	}
 	return response, nil
 }
@@ -234,7 +234,8 @@ func (c *ClientConn) registerElicitation(call *inboundRequest, request *CreateEl
 	}
 	reservation, err := c.elicitations.reserve(url.ElicitationID)
 	if errors.Is(err, errElicitationIDInUse) {
-		return answered(nil, newError(ErrorCodeInvalidParams, "%s", err))
+		return answered(nil, newError(ErrorCodeInvalidParams,
+			"URL elicitation identifier %q is already in use", url.ElicitationID))
 	}
 	if err != nil {
 		return answered(nil, err)
@@ -263,7 +264,7 @@ func serveElicitation(handlers ElicitationHandlers) requestHandler[*ClientConn, 
 			if answerErr := form.validateResponse(ctx, response); answerErr != nil {
 				// The answer violates the peer's valid schema, so the fault is this
 				// handler's rather than the request's.
-				return nil, fmt.Errorf("acp: the form handler's answer is invalid: %w", answerErr)
+				return nil, fmt.Errorf("the form handler's answer is invalid: %w", answerErr)
 			}
 			return response, nil
 		case *ElicitationURLMode:

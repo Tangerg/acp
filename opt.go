@@ -1,9 +1,6 @@
 package acp
 
-import (
-	"encoding/json"
-	"fmt"
-)
+import "encoding/json"
 
 // An Opt holds an optional JSON property that the schema also permits to be
 // null, and keeps its three states apart: absent, null, and present with a value.
@@ -61,11 +58,7 @@ func (o Opt[T]) MarshalJSON() ([]byte, error) {
 	if o.state != optPresent {
 		return []byte("null"), nil
 	}
-	data, err := json.Marshal(o.value)
-	if err != nil {
-		return nil, fmt.Errorf("acp: marshalling optional value: %w", err)
-	}
-	return data, nil
+	return json.Marshal(o.value)
 }
 
 func (o *Opt[T]) UnmarshalJSON(data []byte) error {

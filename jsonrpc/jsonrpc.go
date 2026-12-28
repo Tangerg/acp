@@ -92,7 +92,7 @@ func (id *ID) UnmarshalJSON(data []byte) error {
 	number, err := jsonnumber.Parse[int64](data)
 	if err != nil {
 		// The identifier is the peer's and may be any size, so it is not echoed.
-		return errors.New("jsonrpc: request ID is not a string, null, or int64")
+		return errors.New("request ID is not a string, null, or int64")
 	}
 	*id = Int64ID(number)
 	return nil
@@ -129,24 +129,25 @@ func (*Response) isMessage() {}
 func (r *Request) IsCall() bool { return r.ID.IsValid() }
 
 // DecodePayload checks the response envelope and decodes its result or error
-// object into dst. Callers select the destination type by inspecting Error.
-// A nil destination checks the payload without retaining it.
+// object into dst, whose own decoding error it returns as it is. Callers select
+// the destination type by inspecting Error. A nil destination checks the payload
+// without retaining it.
 func (r *Response) DecodePayload(dst any) error {
 	if err := r.validate(); err != nil {
-		return err
+		return fmt.Errorf("jsonrpc: %w", err)
 	}
 	payload := r.Result
 	if r.Error != nil {
 		payload = r.Error
 	}
 	if !utf8.Valid(payload) {
-		return errors.New("response payload contains invalid UTF-8")
+		return errors.New("jsonrpc: response payload contains invalid UTF-8")
 	}
 	if dst != nil {
 		return json.Unmarshal(payload, dst)
 	}
 	if !json.Valid(payload) {
-		return errors.New("response payload is invalid JSON")
+		return errors.New("jsonrpc: response payload is invalid JSON")
 	}
 	return nil
 }
@@ -189,10 +190,10 @@ func EncodeMessage(message Message) ([]byte, error) {
 	switch message := message.(type) {
 	case *Request:
 		if message == nil {
-			return nil, errors.New("jsonrpc: encode message: nil request")
+			return nil, errors.New("jsonrpc: encoding a message: nil request")
 		}
 		if message.Params != nil && len(message.Params) == 0 {
-			return nil, errors.New("jsonrpc: encode message: params is empty JSON")
+			return nil, errors.New("jsonrpc: encoding a message: params is empty JSON")
 		}
 		if message.IsCall() {
 			envelope.ID = &message.ID
@@ -201,20 +202,20 @@ func EncodeMessage(message Message) ([]byte, error) {
 		envelope.Params = message.Params
 	case *Response:
 		if err := message.validate(); err != nil {
-			return nil, fmt.Errorf("jsonrpc: encode message: %w", err)
+			return nil, fmt.Errorf("jsonrpc: encoding a message: %w", err)
 		}
 		envelope.ID = &message.ID
 		envelope.Result = message.Result
 		envelope.Error = message.Error
 	default:
-		return nil, fmt.Errorf("jsonrpc: encode message: unsupported type %T", message)
+		return nil, fmt.Errorf("jsonrpc: encoding a message: unsupported type %T", message)
 	}
 	data, err := json.Marshal(&envelope)
 	if err != nil {
-		return nil, fmt.Errorf("jsonrpc: encode message: %w", err)
+		return nil, fmt.Errorf("jsonrpc: encoding a message: %w", err)
 	}
 	if !utf8.Valid(data) {
-		return nil, errors.New("jsonrpc: encode message: invalid UTF-8")
+		return nil, errors.New("jsonrpc: encoding a message: invalid UTF-8")
 	}
 	return data, nil
 }
@@ -231,7 +232,7 @@ type DecodeError struct {
 	Err        error
 }
 
-func (e *DecodeError) Error() string { return "jsonrpc: decode message: " + e.Err.Error() }
+func (e *DecodeError) Error() string { return "jsonrpc: decoding a message: " + e.Err.Error() }
 
 func (e *DecodeError) Unwrap() error { return e.Err }
 
@@ -243,8 +244,8 @@ func DecodeMessage(data []byte) (Message, error) {
 	}
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(data, &members); err != nil {
-		var syntaxErr *json.SyntaxError
-		return nil, &DecodeError{Syntax: errors.As(err, &syntaxErr), Err: err}
+		_, syntax := errors.AsType[*json.SyntaxError](err)
+		return nil, &DecodeError{Syntax: syntax, Err: err}
 	}
 	if members == nil {
 		return nil, &DecodeError{Err: errors.New("the message is not an object")}

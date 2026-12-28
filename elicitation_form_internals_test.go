@@ -495,7 +495,7 @@ func TestAFormAnswerCannotHideANilUnionArm(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = form.validate(t.Context(), map[string]ElicitationContentValue{"branch": text})
-	if err == nil || !strings.Contains(err.Error(), "nil *ElicitationContentValueString arm") {
+	if err == nil || !strings.Contains(err.Error(), "the *ElicitationContentValueString arm of ElicitationContentValue is nil") {
 		t.Fatalf("validation returned %v, want the typed-nil union error", err)
 	}
 }
@@ -503,7 +503,7 @@ func TestAFormAnswerCannotHideANilUnionArm(t *testing.T) {
 func TestAnObjectUnionCannotHideANilArm(t *testing.T) {
 	var accepted *ElicitationAcceptAction
 	_, err := json.Marshal(CreateElicitationResponse{Value: accepted})
-	if err == nil || !strings.Contains(err.Error(), "nil *ElicitationAcceptAction arm") {
+	if err == nil || !strings.Contains(err.Error(), "the *ElicitationAcceptAction arm of CreateElicitationResponseValue is nil") {
 		t.Fatalf("Marshal returned %v, want the typed-nil union error", err)
 	}
 }

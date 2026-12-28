@@ -348,7 +348,7 @@ func servePermission(handler permissionHandler) permissionHandler {
 			return response, err
 		}
 		if outcomeErr := offered.check(response.Outcome); outcomeErr != nil {
-			return nil, fmt.Errorf("acp: the permission handler's outcome is invalid: %w", outcomeErr)
+			return nil, fmt.Errorf("the permission handler's outcome is invalid: %w", outcomeErr)
 		}
 		return response, nil
 	}

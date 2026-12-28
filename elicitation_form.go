@@ -47,7 +47,7 @@ const (
 func newCompiledForm(schema ElicitationSchema) (*compiledForm, error) {
 	compiled, patterns, err := schema.validationSchema()
 	if err != nil {
-		return nil, fmt.Errorf("acp: invalid elicitation schema: %w", err)
+		return nil, fmt.Errorf("invalid elicitation schema: %w", err)
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft2020)
@@ -64,11 +64,11 @@ func newCompiledForm(schema ElicitationSchema) (*compiledForm, error) {
 	compiler.UseLoader(jsonschema.SchemeURLLoader{})
 	const resource = "urn:acp:elicitation"
 	if addErr := compiler.AddResource(resource, compiled); addErr != nil {
-		return nil, fmt.Errorf("acp: invalid elicitation schema: %w", addErr)
+		return nil, fmt.Errorf("invalid elicitation schema: %w", addErr)
 	}
 	resolved, err := compiler.Compile(resource)
 	if err != nil {
-		return nil, fmt.Errorf("acp: invalid elicitation schema: %w", err)
+		return nil, fmt.Errorf("invalid elicitation schema: %w", err)
 	}
 	return &compiledForm{schema: resolved, patterns: patterns}, nil
 }
@@ -90,10 +90,10 @@ func (f *compiledForm) validateResponse(ctx context.Context, response *CreateEli
 func (f *compiledForm) validate(ctx context.Context, content map[string]ElicitationContentValue) error {
 	instance, err := elicitationContentInstance(content)
 	if err != nil {
-		return fmt.Errorf("acp: invalid form answer: %w", err)
+		return fmt.Errorf("invalid form answer: %w", err)
 	}
 	if schemaErr := f.schema.Validate(instance); schemaErr != nil {
-		return fmt.Errorf("acp: form answer does not match requested schema: %w", schemaErr)
+		return fmt.Errorf("form answer does not match requested schema: %w", schemaErr)
 	}
 	options := ecmascript.DefaultMatchOptions()
 	options.Limits.Steps = formPatternMaxSteps
@@ -109,10 +109,10 @@ func (f *compiledForm) validate(ctx context.Context, content map[string]Elicitat
 		}
 		matched, matchErr := pattern.expression.Match(ctx, value, options)
 		if matchErr != nil {
-			return fmt.Errorf("acp: evaluating form pattern for %q: %w", pattern.property, matchErr)
+			return fmt.Errorf("evaluating form pattern for %q: %w", pattern.property, matchErr)
 		}
 		if !matched {
-			return fmt.Errorf("acp: form answer %q does not match its declared pattern", pattern.property)
+			return fmt.Errorf("form answer %q does not match its declared pattern", pattern.property)
 		}
 	}
 	return nil

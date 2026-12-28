@@ -250,7 +250,7 @@ func (e *emitter) structUnmarshal(def *Def, body *structBody) {
 	if fallback := body.UntaggedFallback; fallback != nil {
 		e.printf("\tif tag, ok := wire.Tag(object, %q); ok && slices.Contains([]string{%s}, tag) {\n",
 			fallback.TagProperty, quotedStrings(fallback.ReservedTags))
-		e.printf("\t\treturn wire.At(%q, fmt.Errorf(\"acp: %%q is reserved by another arm\", tag))\n\t}\n", fallback.TagProperty)
+		e.printf("\t\treturn wire.At(%q, fmt.Errorf(\"%%q is reserved by another arm\", tag))\n\t}\n", fallback.TagProperty)
 	}
 	e.printf("\t*x = %s{}\n", def.GoName)
 	for _, field := range body.Fields {

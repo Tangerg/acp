@@ -106,7 +106,7 @@ func (e *emitter) closedEnumCodec(def *Def, values *enumeration, spelling enumSp
 	}
 	e.printf("func (x %s) validate() error {\n", def.GoName)
 	e.printf("\tswitch x {\n\tcase %s:\n\t\treturn nil\n", strings.Join(names, ", "))
-	e.printf("\tdefault:\n\t\treturn fmt.Errorf(\"acp: %s is not a %s the schema defines\", %s)\n",
+	e.printf("\tdefault:\n\t\treturn fmt.Errorf(\"%s is not a %s the schema defines\", %s)\n",
 		spelling.verb, def.GoName, underlying)
 	e.printf("\t}\n}\n\n")
 }
@@ -149,7 +149,7 @@ func (e *emitter) valueUnion(def *Def, body *valueUnionBody) {
 		e.printf("\tif value, err := wire.UnmarshalValue[%s](data); err == nil {\n", arm.GoType)
 		e.printf("\t\treturn &value, nil\n\t}\n")
 	}
-	e.printf("\n\treturn nil, errors.New(\"acp: no %s arm matches this value\")\n}\n\n", def.GoName)
+	e.printf("\n\treturn nil, errors.New(\"no %s arm matches this value\")\n}\n\n", def.GoName)
 }
 
 // nullArm emits an arm that carries nothing, a type only so that it can implement
@@ -159,7 +159,7 @@ func (e *emitter) nullArm(def *Def) {
 	e.printf("func (%s) MarshalJSON() ([]byte, error) {\n\treturn []byte(\"null\"), nil\n}\n\n", def.GoName)
 	e.printf("func (x *%s) UnmarshalJSON(data []byte) error {\n", def.GoName)
 	e.printf("\tif !wire.IsNull(data) {\n")
-	e.printf("\t\treturn errors.New(\"acp: this %s arm accepts only null\")\n\t}\n", def.GoName)
+	e.printf("\t\treturn errors.New(\"this %s arm accepts only null\")\n\t}\n", def.GoName)
 	e.printf("\t*x = %s{}\n\treturn nil\n}\n\n", def.GoName)
 }
 
@@ -227,8 +227,8 @@ func (e *emitter) unionMarshal(def *Def, body *objectUnionBody) {
 }
 
 func (e *emitter) unionMarshalDefaults(def *Def) {
-	e.printf("\tcase nil:\n\t\treturn nil, errors.New(\"acp: %s is required and none was set\")\n", def.GoName)
-	e.printf("\tdefault:\n\t\treturn nil, fmt.Errorf(\"acp: %%T is not an arm of %s\", value)\n", def.GoName)
+	e.printf("\tcase nil:\n\t\treturn nil, errors.New(\"a required %s is not set\")\n", def.GoName)
+	e.printf("\tdefault:\n\t\treturn nil, fmt.Errorf(\"%%T is not an arm of %s\", value)\n", def.GoName)
 	e.printf("\t}\n}\n\n")
 }
 
@@ -238,7 +238,7 @@ func (e *emitter) unionMarshalDefaults(def *Def) {
 // inspect.
 func (e *emitter) rejectNilUnionArm(union *Def, arm *Arm) {
 	e.printf("\t\tif value == nil {\n")
-	e.printf("\t\t\treturn nil, errors.New(\"acp: %s holds a nil *%s arm\")\n", union.GoName, arm.GoType)
+	e.printf("\t\t\treturn nil, errors.New(\"the *%s arm of %s is nil\")\n", arm.GoType, union.GoName)
 	e.printf("\t\t}\n")
 }
 
@@ -276,7 +276,7 @@ func (e *emitter) unionUnmarshal(def *Def, body *objectUnionBody) {
 		return
 	}
 	if !discriminated {
-		e.printf("\n\treturn nil, errors.New(\"acp: no %s arm matches this value\")\n}\n\n", def.GoName)
+		e.printf("\n\treturn nil, errors.New(\"no %s arm matches this value\")\n}\n\n", def.GoName)
 		return
 	}
 
@@ -309,7 +309,7 @@ func (e *emitter) unionUnmarshal(def *Def, body *objectUnionBody) {
 		e.printf("}\n\n")
 		return
 	}
-	e.printf("\treturn nil, fmt.Errorf(\"acp: %%q is not a %s the schema defines\", tag)\n}\n\n", def.GoName)
+	e.printf("\treturn nil, fmt.Errorf(\"%%q is not a %s the schema defines\", tag)\n}\n\n", def.GoName)
 }
 
 // decodeArm emits the statements that decode into one arm and return it. goFile
@@ -347,7 +347,7 @@ func (e *emitter) overlappingUnionArms(def *Def, body *objectUnionBody, tagged, 
 			e.printf("\nif %s {\n%s}\n", guard, decode)
 		}
 	}
-	e.printf("\n\treturn nil, errors.New(\"acp: no %s arm matches this value\")\n", def.GoName)
+	e.printf("\n\treturn nil, errors.New(\"no %s arm matches this value\")\n", def.GoName)
 }
 
 // catchAllValidate enforces the catch-all arm's `not` clause in both directions,
@@ -370,7 +370,7 @@ func (e *emitter) catchAllValidate(def *Def, catchAll *CatchAll) {
 	e.printf("func (x *%s) validate() error {\n", def.GoName)
 	e.printf("\tif slices.Contains([]string{%s}, x.%s) {\n", quotedStrings(catchAll.ReservedTags), tagField)
 	e.printf("\t\treturn wire.At(%q, fmt.Errorf(\n", catchAll.TagProperty)
-	e.printf("\t\t\t\"acp: %%q is reserved by a known arm, but the value does not match that arm\", x.%s))\n",
+	e.printf("\t\t\t\"%%q is reserved by a known arm, but the value does not match that arm\", x.%s))\n",
 		tagField)
 	e.printf("\t}\n")
 
@@ -384,7 +384,7 @@ func (e *emitter) catchAllValidate(def *Def, catchAll *CatchAll) {
 		}
 		e.printf("\tif !wire.SatisfiesAnyAlternative(x.%s,%s\n\t) {\n", retainedField, strings.Join(decoders, ""))
 		e.printf("\t\treturn fmt.Errorf(\n")
-		e.printf("\t\t\t\"acp: a %s decodes as none of the alternatives its arm is a union of: %%v\",\n", def.GoName)
+		e.printf("\t\t\t\"a %s decodes as none of the alternatives its arm is a union of: %%v\",\n", def.GoName)
 		e.printf("\t\t\t[][]string{%s})\n", strings.Join(wanted, ", "))
 		e.printf("\t}\n")
 	}
