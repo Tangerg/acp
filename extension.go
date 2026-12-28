@@ -50,7 +50,7 @@ func validateExtensionMethod(method string) error {
 
 // Call sends an extension request after initialization and decodes its result.
 // Extension method names must begin with an underscore.
-func (c *connection) Call(ctx context.Context, method string, params, result any) error {
+func (c *endpoint) Call(ctx context.Context, method string, params, result any) error {
 	if err := validateExtensionMethod(method); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (c *connection) Call(ctx context.Context, method string, params, result any
 
 // Notify sends an extension notification after initialization.
 // Extension method names must begin with an underscore.
-func (c *connection) Notify(ctx context.Context, method string, params any) error {
+func (c *endpoint) Notify(ctx context.Context, method string, params any) error {
 	if err := validateExtensionMethod(method); err != nil {
 		return err
 	}

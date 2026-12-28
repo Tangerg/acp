@@ -33,7 +33,7 @@ func TestACancellationBeforeTheHandlerStartsIsNotLost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("accepting the request: %v", err)
 	}
-	conn.side.register(call)
+	conn.receiver.register(call)
 
 	conn.turns.cancel(session, ErrTurnCancelled)
 	select {
@@ -58,7 +58,7 @@ func TestACancellationDoesNotOvertakeTheAnswersSentBeforeIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("accepting the request: %v", err)
 	}
-	conn.side.register(call)
+	conn.receiver.register(call)
 
 	conn.admitRequest(rawNotification(methodSessionCancel, cancelParams))
 	select {

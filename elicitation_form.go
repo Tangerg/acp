@@ -15,7 +15,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-// A compiled form owns the constraints before a handler can edit its wire model.
+// A compiledForm owns the constraints before a handler can edit its wire model.
 // Pattern matching stays separate because the validator's boolean regexp adapter
 // cannot distinguish a mismatch from a resource-limit failure.
 type compiledForm struct {
@@ -73,8 +73,9 @@ func newCompiledForm(schema ElicitationSchema) (*compiledForm, error) {
 	return &compiledForm{schema: resolved, patterns: patterns}, nil
 }
 
-// Omitted and null content both mean that no values were submitted. A present
-// object, including an empty one, is subject to the requested form schema.
+// validateResponse holds an accepted answer to the form. Omitted and null content
+// both mean that no values were submitted; a present object, including an empty
+// one, is subject to the requested schema.
 func (f *compiledForm) validateResponse(ctx context.Context, response *CreateElicitationResponse) error {
 	action, accepted := response.acceptedAction()
 	if !accepted {
@@ -91,8 +92,8 @@ func (f *compiledForm) validate(ctx context.Context, content map[string]Elicitat
 	if err != nil {
 		return fmt.Errorf("acp: invalid form answer: %w", err)
 	}
-	if invalid := f.schema.Validate(instance); invalid != nil {
-		return fmt.Errorf("acp: form answer does not match requested schema: %w", invalid)
+	if schemaErr := f.schema.Validate(instance); schemaErr != nil {
+		return fmt.Errorf("acp: form answer does not match requested schema: %w", schemaErr)
 	}
 	options := ecmascript.DefaultMatchOptions()
 	options.Limits.Steps = formPatternMaxSteps
@@ -187,19 +188,16 @@ func (e ElicitationSchema) validationSchema() (map[string]any, []formPattern, er
 	return compiled, patterns, nil
 }
 
-// Only this private projection is normalized; metadata and the wire model keep
-// their original values. ACP uses null and omission for the same absent option,
-// whereas JSON Schema requires omission.
+// normalizeFormSchema rewrites ACP's spelling of a schema into JSON Schema's: ACP
+// uses null and omission for the same absent option, whereas JSON Schema requires
+// omission. Only this private projection is normalized; metadata and the wire
+// model keep their original values.
 func normalizeFormSchema(value any) {
 	schema, ok := value.(map[string]any)
 	if !ok {
 		return
 	}
-	for key, value := range schema {
-		if value == nil {
-			delete(schema, key)
-		}
-	}
+	maps.DeleteFunc(schema, func(_ string, option any) bool { return option == nil })
 	// Go strings and slices cannot exceed MaxInt. A larger maximum adds no
 	// constraint; a larger minimum is unsatisfiable. Compile those meanings
 	// before the validator narrows cardinalities to int.
@@ -229,10 +227,11 @@ func normalizeFormSchema(value any) {
 	}
 }
 
-// MarshalMapFunc is important here: marshaling the interface-valued map directly
-// would encode a typed nil pointer as JSON null, bypassing the generated union's
-// invariant that every selected arm contains a value. Decoding the result also
-// gives the validator ordinary JSON values instead of the wire union wrappers.
+// elicitationContentInstance turns submitted content into the ordinary JSON values
+// the validator reads. It encodes through MarshalMapFunc because marshaling the
+// interface-valued map directly would encode a typed nil pointer as JSON null,
+// bypassing the generated union's invariant that every selected arm contains a
+// value.
 func elicitationContentInstance(content map[string]ElicitationContentValue) (map[string]any, error) {
 	data, err := wire.MarshalMapFunc(content, marshalElicitationContentValue)
 	if err != nil {
@@ -241,7 +240,8 @@ func elicitationContentInstance(content map[string]ElicitationContentValue) (map
 	return decodeFormObject(data)
 }
 
-// Schema constraints and answer values both need exact JSON numbers.
+// decodeFormObject keeps JSON numbers exact, which schema constraints and answer
+// values both need.
 func decodeFormObject(data []byte) (map[string]any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()

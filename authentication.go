@@ -34,11 +34,7 @@ func newAuthenticationMethods(methods []AuthMethod, hasAgentHandler bool) (authe
 // response, and the obligations it states — unique identifiers, terminal methods
 // only for a client that enabled them — are the agent's; so an entry breaking one
 // is dropped and logged rather than costing the connection.
-func receivedAuthenticationMethods(
-	methods []AuthMethod,
-	client ClientCapabilities,
-	logger *slog.Logger,
-) authenticationMethods {
+func receivedAuthenticationMethods(methods []AuthMethod, client ClientCapabilities, logger *slog.Logger) authenticationMethods {
 	kept := make(authenticationMethods, 0, len(methods))
 	seen := make(map[AuthMethodID]bool, len(methods))
 	for _, method := range methods {
@@ -123,8 +119,8 @@ func (m authenticationMethods) accepts(methodID AuthMethodID) error {
 // checkOutbound refuses locally an identifier the agent would refuse, so a
 // client never mistakes its own mistake for the agent's answer.
 func (x *AuthenticateRequest) checkOutbound(agreed *Negotiated) error {
-	if refusal := agreed.authenticates(x.MethodID); refusal != nil {
-		return fmt.Errorf("%w: %w", ErrNotAdvertised, refusal)
+	if err := agreed.authenticates(x.MethodID); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotAdvertised, err)
 	}
 	return nil
 }

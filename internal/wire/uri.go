@@ -108,8 +108,9 @@ func validURIPort(port string) bool {
 	return true
 }
 
-// Escapes are checked in every component, including query and fragment, which
-// net/url.Parse deliberately retains without validating their percent triplets.
+// validURIComponent checks escapes in every component, including query and
+// fragment, which net/url.Parse deliberately retains without validating their
+// percent triplets.
 func validURIComponent(value, delimiters string) bool {
 	for index := 0; index < len(value); index++ {
 		character := value[index]

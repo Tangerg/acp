@@ -7,23 +7,21 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
-
-	"github.com/Tangerg/acp/jsonrpc"
 )
 
-// A connection is what both ends of a link have: the link and the agreement the
-// handshake settled. Every standard payload this side sends goes through its
-// outbound methods, which hold the payload to that agreement.
-type connection struct {
+// An endpoint is what [AgentConn] and [ClientConn] share: the link and the
+// agreement the handshake settled. Every standard payload this side sends goes
+// through its outbound methods, which hold the payload to that agreement.
+type endpoint struct {
 	*link
 	negotiation  *negotiation
 	elicitations *urlElicitations
 }
 
-func newConnection[Conn any](peer Conn, methods *dispatcher[Conn], stream Connection, logger *slog.Logger, limits Limits) connection {
+func newEndpoint[Conn any](peer Conn, methods *dispatcher[Conn], stream Connection, logger *slog.Logger, limits Limits) endpoint {
 	negotiation := newNegotiation()
 	served := &dispatch[Conn]{dispatcher: methods, conn: peer, negotiation: negotiation}
-	return connection{
+	return endpoint{
 		link:         newLink(stream, served, logger, limits),
 		negotiation:  negotiation,
 		elicitations: newURLElicitations(limits.OutstandingElicitations),
@@ -32,7 +30,7 @@ func newConnection[Conn any](peer Conn, methods *dispatcher[Conn], stream Connec
 
 // Negotiated reports what initialize settled, as a copy, and the zero value
 // before it has.
-func (c *connection) Negotiated() Negotiated {
+func (c *endpoint) Negotiated() Negotiated {
 	if agreed := c.negotiation.agreed(); agreed != nil {
 		return deepCopy(*agreed)
 	}
@@ -42,20 +40,20 @@ func (c *connection) Negotiated() Negotiated {
 // Close ends the connection and releases what it owns. It reports a failure to
 // release, if this call performed the release, and is idempotent; why the
 // connection ended is Wait's to report.
-func (c *connection) Close() error { return c.close() }
+func (c *endpoint) Close() error { return c.close() }
 
 // Wait blocks until the connection has ended and everything it owns has stopped,
 // and reports nil for a local close or a peer that hung up cleanly, and otherwise
 // the first read, write or release failure. Every caller sees the same value.
-func (c *connection) Wait() error { return c.life.wait() }
+func (c *endpoint) Wait() error { return c.life.wait() }
 
 // awaitOpen waits until this side may send, which on an agent is after its
 // first initialize answer is on the wire.
-func (c *connection) awaitOpen(ctx context.Context, method string) error {
+func (c *endpoint) awaitOpen(ctx context.Context, method string) error {
 	select {
 	case <-c.negotiation.opened:
 		return nil
-	case <-c.over():
+	case <-c.done():
 		return c.life.failure()
 	case <-ctx.Done():
 		return fmt.Errorf("acp: %s waited for initialize: %w", method, ctx.Err())
@@ -64,7 +62,7 @@ func (c *connection) awaitOpen(ctx context.Context, method string) error {
 
 // checkOutbound holds one standard payload to the agreement: the method's
 // capability first, then what the payload carries.
-func (c *connection) checkOutbound(ctx context.Context, method string, payload any) error {
+func (c *endpoint) checkOutbound(ctx context.Context, method string, payload any) error {
 	if err := c.awaitOpen(ctx, method); err != nil {
 		return err
 	}
@@ -79,20 +77,14 @@ func (c *connection) checkOutbound(ctx context.Context, method string, payload a
 }
 
 // sendStandard is the one path a standard request leaves by.
-func (c *connection) sendStandard(
-	ctx context.Context,
-	method string,
-	params any,
-	accept func(*jsonrpc.Response) error,
-	abandon func(),
-) (outboundCall, error) {
+func (c *endpoint) sendStandard(ctx context.Context, method string, params any, observer callObserver) (outboundCall, error) {
 	if err := c.checkOutbound(ctx, method, params); err != nil {
 		return outboundCall{}, err
 	}
-	return c.send(ctx, method, params, accept, abandon)
+	return c.send(ctx, method, params, observer)
 }
 
-func (c *connection) notifyStandard(ctx context.Context, method string, params any) error {
+func (c *endpoint) notifyStandard(ctx context.Context, method string, params any) error {
 	if err := c.checkOutbound(ctx, method, params); err != nil {
 		return err
 	}
@@ -100,8 +92,8 @@ func (c *connection) notifyStandard(ctx context.Context, method string, params a
 }
 
 // callFor sends a standard request and decodes its result into a new Response.
-func callFor[Response any](ctx context.Context, c *connection, method string, params any) (*Response, error) {
-	call, err := c.sendStandard(ctx, method, params, nil, nil)
+func callFor[Response any](ctx context.Context, c *endpoint, method string, params any) (*Response, error) {
+	call, err := c.sendStandard(ctx, method, params, callObserver{})
 	if err != nil {
 		return nil, err
 	}
@@ -115,13 +107,13 @@ type registry[Conn comparable] struct {
 	open []Conn
 }
 
-func (r *registry[Conn]) add(connection Conn, life *lifetime) {
+func (r *registry[Conn]) add(conn Conn, life *lifetime) {
 	r.mu.Lock()
-	r.open = append(r.open, connection)
+	r.open = append(r.open, conn)
 	r.mu.Unlock()
 	life.onRelease(func() {
 		r.mu.Lock()
-		r.open = slices.DeleteFunc(r.open, func(open Conn) bool { return open == connection })
+		r.open = slices.DeleteFunc(r.open, func(open Conn) bool { return open == conn })
 		r.mu.Unlock()
 	})
 }

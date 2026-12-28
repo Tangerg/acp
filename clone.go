@@ -2,8 +2,8 @@ package acp
 
 import "reflect"
 
-// One deep-copy boundary, for the values this package retains and hands back
-// out: a validated configuration, which a caller must not change behind the
+// deepCopy is the one copy boundary for the values this package retains and hands
+// back out: a validated configuration, which a caller must not change behind the
 // check that made it valid or race the encoder writing it, and the [Negotiated]
 // snapshot a connection reports.
 //

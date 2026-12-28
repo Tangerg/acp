@@ -47,12 +47,8 @@ func (t *TerminalHandle) Output(ctx context.Context, params *TerminalOutputParam
 }
 
 // WaitForExit blocks until the command exits. The terminal stays readable.
-func (t *TerminalHandle) WaitForExit(
-	ctx context.Context,
-	params *WaitForTerminalExitParams,
-) (*WaitForTerminalExitResponse, error) {
-	return callTerminal[WaitForTerminalExitResponse](ctx, t, methodTerminalWaitForExit,
-		params.bind(t.session.id, t.id))
+func (t *TerminalHandle) WaitForExit(ctx context.Context, params *WaitForTerminalExitParams) (*WaitForTerminalExitResponse, error) {
+	return callTerminal[WaitForTerminalExitResponse](ctx, t, methodTerminalWaitForExit, params.bind(t.session.id, t.id))
 }
 
 // Kill stops the command without releasing the terminal.
@@ -63,13 +59,9 @@ func (t *TerminalHandle) Kill(ctx context.Context, params *KillTerminalParams) (
 // Release frees the terminal. Once the request is sent every operation on the
 // handle, including a second Release, returns [ErrTerminalReleased]; a refusal
 // before the transport leaves the handle usable so the caller can retry.
-func (t *TerminalHandle) Release(
-	ctx context.Context,
-	params *ReleaseTerminalParams,
-) (*ReleaseTerminalResponse, error) {
+func (t *TerminalHandle) Release(ctx context.Context, params *ReleaseTerminalParams) (*ReleaseTerminalResponse, error) {
 	call, err := t.admit(ctx, func() (outboundCall, error) {
-		call, sendErr := t.session.conn.sendStandard(ctx, methodTerminalRelease, params.bind(t.session.id, t.id),
-			nil, nil)
+		call, sendErr := t.session.conn.sendStandard(ctx, methodTerminalRelease, params.bind(t.session.id, t.id), callObserver{})
 		if sendErr == nil || t.session.conn.life.ended() {
 			t.state.released = true
 		}
@@ -83,7 +75,7 @@ func (t *TerminalHandle) Release(
 
 func callTerminal[Response any](ctx context.Context, t *TerminalHandle, method string, request any) (*Response, error) {
 	call, err := t.admit(ctx, func() (outboundCall, error) {
-		return t.session.conn.sendStandard(ctx, method, request, nil, nil)
+		return t.session.conn.sendStandard(ctx, method, request, callObserver{})
 	})
 	if err != nil {
 		return nil, err

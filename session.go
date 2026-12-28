@@ -42,11 +42,13 @@ func (s *ClientSession) Prompt(ctx context.Context, params *PromptParams) (*Prom
 	}
 	// The response observer ends the turn even after every waiter has left, and
 	// losing the connection without an answer ends it too.
-	call, err := s.conn.sendStandard(ctx, methodSessionPrompt, params.bind(s.id),
-		func(*jsonrpc.Response) error {
+	call, err := s.conn.sendStandard(ctx, methodSessionPrompt, params.bind(s.id), callObserver{
+		accept: func(*jsonrpc.Response) error {
 			turn.complete()
 			return nil
-		}, turn.complete)
+		},
+		abandon: turn.complete,
+	})
 	close(turn.sent)
 	if err != nil {
 		turn.complete()
@@ -107,9 +109,9 @@ func (t *PromptTurn) Cancel(ctx context.Context, params *CancelParams) error {
 
 // Cancel sends session/cancel for whichever turn is current, even on an idle
 // session. Use [PromptTurn.Cancel] when an action belongs to a specific prompt.
-// The agent must still answer the outstanding
-// prompt, with the cancelled stop reason, and may send final tool-call updates
-// before it does, so a client keeps accepting session/update after cancelling.
+// The agent must still answer the outstanding prompt, with the cancelled stop
+// reason, and may send final tool-call updates before it does, so a client keeps
+// accepting session/update after cancelling.
 //
 // The cancellation is committed once it starts: ctx gates only whether it
 // starts. Pending permission requests for the session are answered cancelled
@@ -137,7 +139,7 @@ func (s *ClientSession) cancel(ctx context.Context, params *CancelParams, target
 	if cancellation.promptSent != nil {
 		select {
 		case <-cancellation.promptSent:
-		case <-conn.over():
+		case <-conn.done():
 			return conn.life.failure()
 		}
 	}
@@ -146,7 +148,7 @@ func (s *ClientSession) cancel(ctx context.Context, params *CancelParams, target
 	//nolint:contextcheck // a committed cancellation is the connection's to finish, past ctx.
 	if err := conn.notifyStandard(writeCtx, methodSessionCancel, params.bind(s.id)); err != nil {
 		conn.logger.Error("sending session/cancel failed; ending the connection", slog.Any("error", err))
-		conn.endReading(err)
+		conn.terminate(err)
 		return err
 	}
 	return nil
@@ -155,16 +157,12 @@ func (s *ClientSession) cancel(ctx context.Context, params *CancelParams, target
 // SetMode switches the agent's mode for this session. No capability gates it:
 // an agent offers modes by returning them from session/new.
 func (s *ClientSession) SetMode(ctx context.Context, params *SetSessionModeParams) (*SetSessionModeResponse, error) {
-	return callFor[SetSessionModeResponse](ctx, &s.conn.connection, methodSessionSetMode, params.bind(s.id))
+	return callFor[SetSessionModeResponse](ctx, &s.conn.endpoint, methodSessionSetMode, params.bind(s.id))
 }
 
 // SetConfigOption sets one of the configuration options the agent offered.
-func (s *ClientSession) SetConfigOption(
-	ctx context.Context,
-	params *SetSessionConfigOptionParams,
-) (*SetSessionConfigOptionResponse, error) {
-	return callFor[SetSessionConfigOptionResponse](ctx, &s.conn.connection, methodSessionSetConfigOption,
-		params.bind(s.id))
+func (s *ClientSession) SetConfigOption(ctx context.Context, params *SetSessionConfigOptionParams) (*SetSessionConfigOptionResponse, error) {
+	return callFor[SetSessionConfigOptionResponse](ctx, &s.conn.endpoint, methodSessionSetConfigOption, params.bind(s.id))
 }
 
 // Close ends the session and frees what the agent holds for it. The agent
@@ -175,7 +173,7 @@ func (s *ClientSession) SetConfigOption(
 //
 // Gated on agentCapabilities.sessionCapabilities.close.
 func (s *ClientSession) Close(ctx context.Context, params *CloseSessionParams) (*CloseSessionResponse, error) {
-	response, err := callFor[CloseSessionResponse](ctx, &s.conn.connection, methodSessionClose, params.bind(s.id))
+	response, err := callFor[CloseSessionResponse](ctx, &s.conn.endpoint, methodSessionClose, params.bind(s.id))
 	if errors.Is(err, ErrResourceNotFound) {
 		return new(CloseSessionResponse), nil
 	}
@@ -208,31 +206,24 @@ func (s *AgentSession) Update(ctx context.Context, params *SessionUpdateParams) 
 // RequestPermission asks the user to approve a tool call. A client that cancels
 // the turn answers it with the cancelled outcome, so it never hangs on a turn
 // that has ended. An outcome selecting an option that was not offered is refused.
-func (s *AgentSession) RequestPermission(
-	ctx context.Context,
-	params *RequestPermissionParams,
-) (*RequestPermissionResponse, error) {
+func (s *AgentSession) RequestPermission(ctx context.Context, params *RequestPermissionParams) (*RequestPermissionResponse, error) {
 	request := params.bind(s.id)
 	offered, err := newPermissionOptions(request.Options)
 	if err != nil {
 		return nil, err
 	}
-	response, err := callFor[RequestPermissionResponse](ctx, &s.conn.connection, methodSessionRequestPermission,
-		request)
+	response, err := callFor[RequestPermissionResponse](ctx, &s.conn.endpoint, methodSessionRequestPermission, request)
 	if err != nil {
 		return nil, err
 	}
-	if invalid := offered.check(response.Outcome); invalid != nil {
-		return nil, invalid
+	if outcomeErr := offered.check(response.Outcome); outcomeErr != nil {
+		return nil, outcomeErr
 	}
 	return response, nil
 }
 
 // CreateElicitation asks the user for structured input within this session.
-func (s *AgentSession) CreateElicitation(
-	ctx context.Context,
-	params *CreateElicitationParams,
-) (*CreateElicitationResponse, error) {
+func (s *AgentSession) CreateElicitation(ctx context.Context, params *CreateElicitationParams) (*CreateElicitationResponse, error) {
 	scope := &ElicitationSessionScope{SessionID: s.id}
 	if params != nil {
 		scope.ToolCallID = params.ToolCallID
@@ -244,17 +235,14 @@ func (s *AgentSession) CreateElicitation(
 //
 // Gated on clientCapabilities.fs.readTextFile.
 func (s *AgentSession) ReadTextFile(ctx context.Context, params *ReadTextFileParams) (*ReadTextFileResponse, error) {
-	return callFor[ReadTextFileResponse](ctx, &s.conn.connection, methodFsReadTextFile, params.bind(s.id))
+	return callFor[ReadTextFileResponse](ctx, &s.conn.endpoint, methodFsReadTextFile, params.bind(s.id))
 }
 
 // WriteTextFile writes a text file in the client's workspace.
 //
 // Gated on clientCapabilities.fs.writeTextFile.
-func (s *AgentSession) WriteTextFile(
-	ctx context.Context,
-	params *WriteTextFileParams,
-) (*WriteTextFileResponse, error) {
-	return callFor[WriteTextFileResponse](ctx, &s.conn.connection, methodFsWriteTextFile, params.bind(s.id))
+func (s *AgentSession) WriteTextFile(ctx context.Context, params *WriteTextFileParams) (*WriteTextFileResponse, error) {
+	return callFor[WriteTextFileResponse](ctx, &s.conn.endpoint, methodFsWriteTextFile, params.bind(s.id))
 }
 
 // CreateTerminal runs a command in the client's workspace and returns a handle to
@@ -265,12 +253,9 @@ func (s *AgentSession) WriteTextFile(
 // it; a cleanup failure is logged.
 //
 // Gated on clientCapabilities.terminal.
-func (s *AgentSession) CreateTerminal(
-	ctx context.Context,
-	params *CreateTerminalParams,
-) (*TerminalHandle, *CreateTerminalResponse, error) {
+func (s *AgentSession) CreateTerminal(ctx context.Context, params *CreateTerminalParams) (*TerminalHandle, *CreateTerminalResponse, error) {
 	creation := &terminalCreation{session: s}
-	call, err := s.conn.sendStandard(ctx, methodTerminalCreate, params.bind(s.id), creation.accept, nil)
+	call, err := s.conn.sendStandard(ctx, methodTerminalCreate, params.bind(s.id), callObserver{accept: creation.accept})
 	if err != nil {
 		return nil, nil, err
 	}

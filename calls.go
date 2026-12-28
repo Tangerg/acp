@@ -33,10 +33,15 @@ type outboundCall struct {
 }
 
 type pendingCall struct {
+	callObserver
 	completed chan callResult
-	// accept settles connection-owned state from the response on the delivery
-	// loop, before any later message is delivered. abandon runs instead when the
-	// connection ends without an answer.
+}
+
+// A callObserver settles connection-owned state when a call ends, even after its
+// caller stopped waiting. The zero value observes nothing.
+type callObserver struct {
+	// accept runs on the delivery loop with the response, before any later message
+	// is delivered. abandon runs instead when the connection ends without one.
 	accept  func(*jsonrpc.Response) error
 	abandon func()
 }
@@ -50,7 +55,7 @@ func newCalls(limit int) *calls {
 	return &calls{waiting: make(map[jsonrpc.ID]*pendingCall), limit: limit}
 }
 
-func (c *calls) begin(accept func(*jsonrpc.Response) error, abandon func()) (outboundCall, error) {
+func (c *calls) begin(observer callObserver) (outboundCall, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -62,7 +67,7 @@ func (c *calls) begin(accept func(*jsonrpc.Response) error, abandon func()) (out
 	c.next++
 	id := jsonrpc.Int64ID(c.next)
 	completed := make(chan callResult, 1)
-	c.waiting[id] = &pendingCall{completed: completed, accept: accept, abandon: abandon}
+	c.waiting[id] = &pendingCall{callObserver: observer, completed: completed}
 	return outboundCall{id: id, completed: completed}, nil
 }
 

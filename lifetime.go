@@ -59,12 +59,12 @@ func newLifetime() *lifetime {
 	}
 }
 
-// endReading ends the connection once and reports whether this call did. A clean
+// terminate ends the connection once and reports whether this call did. A clean
 // end of stream and a local close are not failures. Cancellation precedes release
 // so that a transport whose Close waits for handler work cannot wait on work that
 // is waiting for this context; a failed release is terminal, because a subprocess
 // that could not be reaped is still running.
-func (l *lifetime) endReading(cause error, release func() error) bool {
+func (l *lifetime) terminate(cause error, release func() error) bool {
 	ended := false
 	l.endOnce.Do(func() {
 		ended = true

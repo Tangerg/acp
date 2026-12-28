@@ -106,10 +106,13 @@ func TestCallerCancellationStillObservesAStateOwningResponse(t *testing.T) {
 	life.stopped = true
 	life.mu.Unlock()
 	l := &link{life: life, calls: newCalls(1)}
-	call, beginErr := l.calls.begin(func(*jsonrpc.Response) error {
-		reservation.finish(true)
-		return nil
-	}, func() { reservation.finish(false) })
+	call, beginErr := l.calls.begin(callObserver{
+		accept: func(*jsonrpc.Response) error {
+			reservation.finish(true)
+			return nil
+		},
+		abandon: func() { reservation.finish(false) },
+	})
 	if beginErr != nil {
 		t.Fatal(beginErr)
 	}

@@ -32,7 +32,7 @@ type clientTurn struct {
 	// to zero, so a prompt started meanwhile waits rather than being cancelled.
 	cancelling int
 	idle       chan struct{}
-	pending    map[*inboundRequest]struct{}
+	pending    map[*inboundRequest]bool
 }
 
 // clientCancellation is one in-flight session/cancel and the permission requests
@@ -93,7 +93,7 @@ func (t *clientTurns) turn(id SessionID) *clientTurn {
 	}
 	turn := t.sessions[id]
 	if turn == nil {
-		turn = &clientTurn{owner: t, session: id, pending: make(map[*inboundRequest]struct{})}
+		turn = &clientTurn{owner: t, session: id, pending: make(map[*inboundRequest]bool)}
 		t.sessions[id] = turn
 	}
 	return turn
@@ -124,7 +124,7 @@ func (t *clientTurns) registerPermission(session SessionID, call *inboundRequest
 	case turn.cancelled:
 		return permissionCancelled, nil
 	default:
-		turn.pending[call] = struct{}{}
+		turn.pending[call] = true
 		return permissionOwned, turn
 	}
 }
@@ -203,8 +203,9 @@ func (t *agentTurns) cancel(session SessionID, cause error) {
 	}
 }
 
-// Only the handler of an admitted prompt commits it. Releasing the slot and
-// deciding the result together lets the peer start its next turn during Write.
+// commit ends the turn and reports whether it was cancelled. Only the handler of
+// an admitted prompt commits it. Releasing the slot and deciding the result
+// together lets the peer start its next turn during Write.
 func (t *agentTurns) commit(session SessionID) (cancelled bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -69,11 +69,7 @@ func interopClient(seen *observations) (*acp.Client, error) {
 		SessionUpdate: func(_ context.Context, _ *acp.ClientConn, notification *acp.SessionNotification) {
 			seen.update(describeUpdate(notification.Update))
 		},
-		RequestPermission: func(
-			_ context.Context,
-			_ *acp.ClientConn,
-			request *acp.RequestPermissionRequest,
-		) (*acp.RequestPermissionResponse, error) {
+		RequestPermission: func(_ context.Context, _ *acp.ClientConn, request *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 			seen.mu.Lock()
 			seen.PermissionRequests++
 			seen.mu.Unlock()
@@ -84,12 +80,7 @@ func interopClient(seen *observations) (*acp.Client, error) {
 		// Both modes, because the capability the client advertises is what decides
 		// whether the reference implementation may send either.
 		Elicitation: &acp.ElicitationHandlers{
-			Form: func(
-				_ context.Context,
-				_ *acp.ClientConn,
-				request *acp.CreateElicitationRequest,
-				mode *acp.ElicitationFormMode,
-			) (*acp.CreateElicitationResponse, error) {
+			Form: func(_ context.Context, _ *acp.ClientConn, request *acp.CreateElicitationRequest, mode *acp.ElicitationFormMode) (*acp.CreateElicitationResponse, error) {
 				seen.mu.Lock()
 				seen.Elicitations = append(seen.Elicitations,
 					"form:"+describeScope(mode.Value)+":"+request.Message)
@@ -101,12 +92,7 @@ func interopClient(seen *observations) (*acp.Client, error) {
 					},
 				}, nil
 			},
-			URL: func(
-				_ context.Context,
-				_ *acp.ClientConn,
-				_ *acp.CreateElicitationRequest,
-				mode *acp.ElicitationURLMode,
-			) (*acp.CreateElicitationResponse, error) {
+			URL: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateElicitationRequest, mode *acp.ElicitationURLMode) (*acp.CreateElicitationResponse, error) {
 				seen.mu.Lock()
 				seen.Elicitations = append(seen.Elicitations, "url:"+string(mode.ElicitationID))
 				seen.mu.Unlock()
@@ -120,49 +106,29 @@ func interopClient(seen *observations) (*acp.Client, error) {
 				seen.mu.Unlock()
 			},
 		},
-		ReadTextFile: func(
-			_ context.Context,
-			_ *acp.ClientConn,
-			request *acp.ReadTextFileRequest,
-		) (*acp.ReadTextFileResponse, error) {
+		ReadTextFile: func(_ context.Context, _ *acp.ClientConn, request *acp.ReadTextFileRequest) (*acp.ReadTextFileResponse, error) {
 			seen.mu.Lock()
 			seen.FilesRead = append(seen.FilesRead, request.Path)
 			seen.mu.Unlock()
 			return &acp.ReadTextFileResponse{Content: "the file's contents"}, nil
 		},
-		WriteTextFile: func(
-			_ context.Context,
-			_ *acp.ClientConn,
-			request *acp.WriteTextFileRequest,
-		) (*acp.WriteTextFileResponse, error) {
+		WriteTextFile: func(_ context.Context, _ *acp.ClientConn, request *acp.WriteTextFileRequest) (*acp.WriteTextFileResponse, error) {
 			seen.mu.Lock()
 			seen.FilesWritten = append(seen.FilesWritten, request.Path)
 			seen.mu.Unlock()
 			return &acp.WriteTextFileResponse{}, nil
 		},
 		Terminal: &acp.TerminalHandlers{
-			Create: func(
-				_ context.Context,
-				_ *acp.ClientConn,
-				_ *acp.CreateTerminalRequest,
-			) (*acp.CreateTerminalResponse, error) {
+			Create: func(_ context.Context, _ *acp.ClientConn, _ *acp.CreateTerminalRequest) (*acp.CreateTerminalResponse, error) {
 				seen.mu.Lock()
 				seen.TerminalsCreated++
 				seen.mu.Unlock()
 				return &acp.CreateTerminalResponse{TerminalID: "interop-terminal"}, nil
 			},
-			Output: func(
-				_ context.Context,
-				_ *acp.ClientConn,
-				_ *acp.TerminalOutputRequest,
-			) (*acp.TerminalOutputResponse, error) {
+			Output: func(_ context.Context, _ *acp.ClientConn, _ *acp.TerminalOutputRequest) (*acp.TerminalOutputResponse, error) {
 				return &acp.TerminalOutputResponse{Output: "done\n", Truncated: false}, nil
 			},
-			WaitForExit: func(
-				_ context.Context,
-				_ *acp.ClientConn,
-				_ *acp.WaitForTerminalExitRequest,
-			) (*acp.WaitForTerminalExitResponse, error) {
+			WaitForExit: func(_ context.Context, _ *acp.ClientConn, _ *acp.WaitForTerminalExitRequest) (*acp.WaitForTerminalExitResponse, error) {
 				return &acp.WaitForTerminalExitResponse{ExitCode: acp.OptValue(uint32(0))}, nil
 			},
 			Kill: func(_ context.Context, _ *acp.ClientConn, _ *acp.KillTerminalRequest) (*acp.KillTerminalResponse, error) {

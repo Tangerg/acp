@@ -8,7 +8,8 @@ import (
 
 var errElicitationIDInUse = errors.New("acp: URL elicitation identifier is already in use")
 
-// Presence reserves an ID until the create is refused or the interaction
+// urlElicitations reserves the IDs of one connection's URL interactions. Presence
+// in entries reserves an ID until the create is refused or the interaction
 // completes. A nil entry is accepted and ready to complete. A non-nil entry
 // belongs to one create or completion in progress.
 type urlElicitations struct {

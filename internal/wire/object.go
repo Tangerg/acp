@@ -258,10 +258,7 @@ func describe(data []byte) string {
 // numeric sessionId names the property the session scope requires and is still not
 // a session scope, so the check runs each candidate's own codec rather than
 // looking for its property names.
-func SatisfiesAnyAlternative(
-	extra map[string]json.RawMessage,
-	alternatives ...func([]byte) error,
-) bool {
+func SatisfiesAnyAlternative(extra map[string]json.RawMessage, alternatives ...func([]byte) error) bool {
 	encoded, err := json.Marshal(extra)
 	if err != nil {
 		return false

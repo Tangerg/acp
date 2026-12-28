@@ -16,12 +16,12 @@ func NewInMemoryTransports() (client, agent *InMemoryTransport) {
 	toAgent := make(chan jsonrpc.Message)
 	toClient := make(chan jsonrpc.Message)
 	pair := &memoryPair{closed: make(chan struct{})}
-	endpoint := func(read, write chan jsonrpc.Message) *InMemoryTransport {
+	end := func(read, write chan jsonrpc.Message) *InMemoryTransport {
 		return &InMemoryTransport{conn: inMemoryConnection{
 			read: read, write: write, pair: pair,
 		}}
 	}
-	return endpoint(toClient, toAgent), endpoint(toAgent, toClient)
+	return end(toClient, toAgent), end(toAgent, toClient)
 }
 
 // An InMemoryTransport is one end of a pair from [NewInMemoryTransports].
@@ -92,8 +92,9 @@ func (c *inMemoryConnection) Close() error {
 	return nil
 }
 
-// The sender can reuse its buffers as soon as the unbuffered send completes.
-// Copy before handing off the envelope, preserving even malformed raw members.
+// copyMessage gives the receiver its own envelope and payloads, even malformed
+// ones, because the sender can reuse its buffers as soon as the unbuffered send
+// completes.
 func copyMessage(message jsonrpc.Message) jsonrpc.Message {
 	switch m := message.(type) {
 	case *jsonrpc.Request:

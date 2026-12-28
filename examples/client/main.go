@@ -54,30 +54,16 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	place, openErr := openWorkspace(root)
-	if openErr != nil {
-		return openErr
-	}
-	defer func() { _ = place.root.Close() }()
-	permissions := newPermissionPrompt(ctx, os.Stdin, os.Stdout)
-
-	client, err := acp.NewClient(&acp.ClientConfig{
-		Info:   &acp.Implementation{Name: "example-client", Version: "0.1.0"},
-		Logger: logger,
-
-		SessionUpdate:     printUpdate,
-		RequestPermission: permissions.requestPermission,
-
-		// Setting these is what advertises fs.readTextFile and fs.writeTextFile. An
-		// agent may not call what this client did not advertise, and the connection
-		// refuses it on both sides rather than reaching a handler that is not there.
-		ReadTextFile:  place.readTextFile,
-		WriteTextFile: place.writeTextFile,
-	})
+	place, err := openWorkspace(root)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = place.root.Close() }()
 
+	client, err := newClient(ctx, place, logger)
+	if err != nil {
+		return err
+	}
 	conn, err := client.Connect(ctx, agentTransport(ctx))
 	if err != nil {
 		return err
@@ -93,7 +79,28 @@ func run(logger *slog.Logger) error {
 	if agent, named := conn.Negotiated().AgentInfo.Get(); named {
 		fmt.Printf("connected to %s %s\n", agent.Name, agent.Version)
 	}
+	return converse(ctx, conn, root, *prompt, logger)
+}
 
+func newClient(ctx context.Context, place *workspace, logger *slog.Logger) (*acp.Client, error) {
+	permissions := newPermissionPrompt(ctx, os.Stdin, os.Stdout)
+	return acp.NewClient(&acp.ClientConfig{
+		Info:   &acp.Implementation{Name: "example-client", Version: "0.1.0"},
+		Logger: logger,
+
+		SessionUpdate:     printUpdate,
+		RequestPermission: permissions.requestPermission,
+
+		// Setting these is what advertises fs.readTextFile and fs.writeTextFile. An
+		// agent may not call what this client did not advertise, and the connection
+		// refuses it on both sides rather than reaching a handler that is not there.
+		ReadTextFile:  place.readTextFile,
+		WriteTextFile: place.writeTextFile,
+	})
+}
+
+// converse runs one turn in a session of its own and prints why it ended.
+func converse(ctx context.Context, conn *acp.ClientConn, root, prompt string, logger *slog.Logger) error {
 	session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{Cwd: root})
 	if errors.Is(err, acp.ErrAuthRequired) {
 		// A step in the lifecycle rather than a failure: conn.Negotiated().AuthMethods
@@ -105,7 +112,7 @@ func run(logger *slog.Logger) error {
 	}
 
 	turn, err := session.Prompt(context.WithoutCancel(ctx), &acp.PromptParams{
-		Prompt: []acp.ContentBlock{&acp.TextContent{Text: *prompt}},
+		Prompt: []acp.ContentBlock{&acp.TextContent{Text: prompt}},
 	})
 	if err != nil {
 		return err
@@ -114,15 +121,15 @@ func run(logger *slog.Logger) error {
 	// Interrupting ends the turn rather than the program. Cancelling the prompt's
 	// context would only stop this side waiting; session/cancel is what obliges the
 	// agent to stop and answer, and its answer is what proves it has.
-	over := make(chan struct{})
-	defer close(over)
+	answered := make(chan struct{})
+	defer close(answered)
 	go func() {
 		select {
-		case <-over:
+		case <-answered:
 		case <-ctx.Done():
 			fmt.Println("\ncancelling the turn...")
-			if failed := turn.Cancel(context.WithoutCancel(ctx), nil); failed != nil {
-				logger.Error("cancelling failed", "error", failed)
+			if cancelErr := turn.Cancel(context.WithoutCancel(ctx), nil); cancelErr != nil {
+				logger.Error("cancelling failed", "error", cancelErr)
 			}
 		}
 	}()
@@ -153,8 +160,9 @@ func agentTransport(ctx context.Context) acp.Transport {
 	return acp.NewCommandTransport(&acp.CommandConfig{Command: agent})
 }
 
-// The agent's running commentary. Rendering is a client's whole job on this side,
-// so this is the switch a real one grows into a user interface.
+// printUpdate prints the agent's running commentary. Rendering is a client's
+// whole job on this side, so this is the switch a real one grows into a user
+// interface.
 func printUpdate(_ context.Context, _ *acp.ClientConn, notification *acp.SessionNotification) {
 	switch update := notification.Update.(type) {
 	case *acp.AgentMessageChunk:

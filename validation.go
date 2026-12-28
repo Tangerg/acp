@@ -6,7 +6,7 @@ import (
 )
 
 // An outboundChecked payload knows what it may not carry to a peer. Every
-// standard payload this side sends passes through [connection.checkOutbound], so
+// standard payload this side sends passes through [endpoint.checkOutbound], so
 // each rule is stated once, on the type it constrains, and enforced at one
 // boundary.
 type outboundChecked interface {
@@ -150,13 +150,7 @@ func checkPromptContent(blocks []ContentBlock, agreed *Negotiated) error {
 // checkSessionSetup is what session/new, session/load and session/resume all
 // carry: a workspace, MCP servers and a system prompt, each constrained by what
 // the agent advertised and by the absolute-path rule.
-func checkSessionSetup(
-	agreed *Negotiated,
-	cwd string,
-	directories []string,
-	servers []McpServer,
-	prompt Opt[SystemPrompt],
-) error {
+func checkSessionSetup(agreed *Negotiated, cwd string, directories []string, servers []McpServer, prompt Opt[SystemPrompt]) error {
 	if err := absolutePath("cwd", cwd); err != nil {
 		return err
 	}

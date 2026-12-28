@@ -5,12 +5,12 @@ import (
 	"strings"
 )
 
-// The specification says every path the protocol carries is absolute, and puts
-// the obligation on whoever writes it, so this package refuses to send one that
-// is not. The check accepts what either POSIX or Windows calls absolute, because
-// the path describes the peer's filesystem rather than this process's: what the
-// rule refuses is a path whose meaning depends on a working directory the two
-// peers do not share.
+// absolutePath refuses to send a path that is not absolute. The specification says
+// every path the protocol carries is, and puts the obligation on whoever writes
+// it. The check accepts what either POSIX or Windows calls absolute, because the
+// path describes the peer's filesystem rather than this process's: what the rule
+// refuses is a path whose meaning depends on a working directory the two peers do
+// not share.
 func absolutePath(field, path string) error {
 	if isAbsolutePath(path) {
 		return nil

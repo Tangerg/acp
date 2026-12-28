@@ -17,22 +17,18 @@ func MarshalMap[T any](values map[string]T) ([]byte, error) {
 	return MarshalMapFunc(values, encodeValue[T])
 }
 
-// The map counterpart of slice.go, for the one thing a JSON object keyed by
-// arbitrary names has in common with an array: its values may be a union.
+// UnmarshalMapFunc decodes into a map whose values are a union, which a generated
+// function selects the arm of.
 //
 // A union's discriminant is written by the union and not by the arm — TextContent
 // encodes as {"text":"hi"} and marshalContentBlock adds {"type":"text"} around it
 // — and a Go interface cannot decode into itself. A map of unions handed to
 // encoding/json therefore loses the discriminant going out and cannot be read at
 // all coming in: a message this side put on the wire and could not take back.
-
-// UnmarshalMapFunc decodes into a map whose values a generated function selects
-// the arm of. Keys are visited in sorted order so that a document with two
-// undecodable values reports the same one every run.
-func UnmarshalMapFunc[T any](
-	data []byte,
-	decode func(json.RawMessage) (T, error),
-) (map[string]T, error) {
+//
+// Keys are visited in sorted order so that a document with two undecodable values
+// reports the same one every run.
+func UnmarshalMapFunc[T any](data []byte, decode func(json.RawMessage) (T, error)) (map[string]T, error) {
 	object, err := DecodeObject(data)
 	if err != nil {
 		return nil, err

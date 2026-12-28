@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,22 +15,12 @@ import (
 // Identify the requesting agent and let users decline or cancel either mode.
 type ElicitationHandlers struct {
 	// Form lets users review and edit their answers before submission.
-	Form func(
-		ctx context.Context,
-		conn *ClientConn,
-		request *CreateElicitationRequest,
-		mode *ElicitationFormMode,
-	) (*CreateElicitationResponse, error)
+	Form func(ctx context.Context, conn *ClientConn, request *CreateElicitationRequest, mode *ElicitationFormMode) (*CreateElicitationResponse, error)
 
 	// URL shows the full URL and target host. Open it in a secure context only
 	// after explicit consent. Prefetching would contact the host before consent.
 	// Returning accept keeps its ID outstanding until completion or disconnect.
-	URL func(
-		ctx context.Context,
-		conn *ClientConn,
-		request *CreateElicitationRequest,
-		mode *ElicitationURLMode,
-	) (*CreateElicitationResponse, error)
+	URL func(ctx context.Context, conn *ClientConn, request *CreateElicitationRequest, mode *ElicitationURLMode) (*CreateElicitationResponse, error)
 
 	// Complete is optional even with URL set, because an agent "MAY send
 	// elicitation/complete". Without it the client still tracks accepted
@@ -99,21 +90,15 @@ func (c *CreateElicitationResponse) acceptedAction() (*ElicitationAcceptAction, 
 	return action, accepted && action != nil
 }
 
-// Both wire modes refer to the same two scope definitions in the schema.
+// An elicitationScope is a session or a request. Both wire modes refer to the
+// same two scope definitions in the schema.
 type elicitationScope interface {
 	ElicitationFormModeValue
 	ElicitationURLModeValue
 }
 
-func (c *AgentConn) createElicitation(
-	ctx context.Context,
-	params *CreateElicitationParams,
-	scope elicitationScope,
-	parent *inboundRequest,
-) (*CreateElicitationResponse, error) {
-	if params == nil {
-		params = new(CreateElicitationParams)
-	}
+func (c *AgentConn) createElicitation(ctx context.Context, params *CreateElicitationParams, scope elicitationScope, parent *inboundRequest) (*CreateElicitationResponse, error) {
+	params = cmp.Or(params, new(CreateElicitationParams))
 	request := &CreateElicitationRequest{Message: params.Message, Meta: params.Meta}
 	switch mode := params.mode.(type) {
 	case *ElicitationURLMode:
@@ -131,14 +116,12 @@ func (c *AgentConn) createElicitation(
 	}
 }
 
-func (c *AgentConn) createFormElicitation(
-	ctx context.Context, request *CreateElicitationRequest, schema ElicitationSchema, parent *inboundRequest,
-) (*CreateElicitationResponse, error) {
+func (c *AgentConn) createFormElicitation(ctx context.Context, request *CreateElicitationRequest, schema ElicitationSchema, parent *inboundRequest) (*CreateElicitationResponse, error) {
 	form, err := newCompiledForm(schema)
 	if err != nil {
 		return nil, err
 	}
-	call, err := c.sendElicitation(ctx, request, parent, nil, nil)
+	call, err := c.sendElicitation(ctx, request, parent, callObserver{})
 	if err != nil {
 		return nil, err
 	}
@@ -146,8 +129,8 @@ func (c *AgentConn) createFormElicitation(
 	if err != nil {
 		return nil, err
 	}
-	if bad := form.validateResponse(ctx, response); bad != nil {
-		return nil, bad
+	if answerErr := form.validateResponse(ctx, response); answerErr != nil {
+		return nil, answerErr
 	}
 	return response, nil
 }
@@ -155,26 +138,24 @@ func (c *AgentConn) createFormElicitation(
 // createURLElicitation reserves the ID before the request can reach the wire.
 // The response, even one arriving after the caller left, alone decides whether
 // the interaction became outstanding.
-func (c *AgentConn) createURLElicitation(
-	ctx context.Context,
-	request *CreateElicitationRequest,
-	id ElicitationID,
-	parent *inboundRequest,
-) (*CreateElicitationResponse, error) {
+func (c *AgentConn) createURLElicitation(ctx context.Context, request *CreateElicitationRequest, id ElicitationID, parent *inboundRequest) (*CreateElicitationResponse, error) {
 	reservation, err := c.elicitations.reserve(id)
 	if err != nil {
 		return nil, err
 	}
 	response := new(CreateElicitationResponse)
 	reject := func() { reservation.finish(false) }
-	call, err := c.sendElicitation(ctx, request, parent, func(answer *jsonrpc.Response) error {
-		if decodeErr := decodeResponse(answer, response); decodeErr != nil {
-			reject()
-			return decodeErr
-		}
-		reservation.finish(response.accepted())
-		return nil
-	}, reject)
+	call, err := c.sendElicitation(ctx, request, parent, callObserver{
+		accept: func(answer *jsonrpc.Response) error {
+			if decodeErr := decodeResponse(answer, response); decodeErr != nil {
+				reject()
+				return decodeErr
+			}
+			reservation.finish(response.accepted())
+			return nil
+		},
+		abandon: reject,
+	})
 	if err != nil {
 		reject()
 		return nil, err
@@ -187,20 +168,14 @@ func (c *AgentConn) createURLElicitation(
 
 // sendElicitation holds a request-scoped elicitation's parent send gate during
 // the write, so the write commits before the parent's answer.
-func (c *AgentConn) sendElicitation(
-	ctx context.Context,
-	request *CreateElicitationRequest,
-	parent *inboundRequest,
-	accept func(*jsonrpc.Response) error,
-	abandon func(),
-) (outboundCall, error) {
+func (c *AgentConn) sendElicitation(ctx context.Context, request *CreateElicitationRequest, parent *inboundRequest, observer callObserver) (outboundCall, error) {
 	if parent != nil {
 		if err := parent.beginSending(ctx); err != nil {
 			return outboundCall{}, err
 		}
 		defer parent.finishSending()
 	}
-	return c.sendStandard(ctx, methodElicitationCreate, request, accept, abandon)
+	return c.sendStandard(ctx, methodElicitationCreate, request, observer)
 }
 
 // An elicitationMode is one of the two shapes a client can render, as the
@@ -273,12 +248,8 @@ func (c *ClientConn) registerElicitation(call *inboundRequest, request *CreateEl
 
 // serveElicitation routes an elicitation to the handler for its mode. A form is
 // compiled before the handler sees it and the handler's answer is held to it.
-func serveElicitation(
-	handlers ElicitationHandlers,
-) func(context.Context, *ClientConn, *CreateElicitationRequest) (*CreateElicitationResponse, error) {
-	return func(ctx context.Context, c *ClientConn, request *CreateElicitationRequest) (
-		*CreateElicitationResponse, error,
-	) {
+func serveElicitation(handlers ElicitationHandlers) requestHandler[*ClientConn, *CreateElicitationRequest, CreateElicitationResponse] {
+	return func(ctx context.Context, c *ClientConn, request *CreateElicitationRequest) (*CreateElicitationResponse, error) {
 		switch mode := request.Value.(type) {
 		case *ElicitationFormMode:
 			form, err := newCompiledForm(mode.RequestedSchema)
@@ -289,10 +260,10 @@ func serveElicitation(
 			if err != nil || response == nil {
 				return response, err
 			}
-			if bad := form.validateResponse(ctx, response); bad != nil {
+			if answerErr := form.validateResponse(ctx, response); answerErr != nil {
 				// The answer violates the peer's valid schema, so the fault is this
 				// handler's rather than the request's.
-				return nil, fmt.Errorf("acp: the form handler's answer is invalid: %w", bad)
+				return nil, fmt.Errorf("acp: the form handler's answer is invalid: %w", answerErr)
 			}
 			return response, nil
 		case *ElicitationURLMode:
@@ -308,9 +279,7 @@ func serveElicitation(
 // serveCompletion clears a URL elicitation and then tells the application.
 // "Clients MUST ignore notifications referencing unknown or already-completed
 // IDs", and only the connection holds the set to tell them apart.
-func serveCompletion(
-	complete func(context.Context, *ClientConn, *CompleteElicitationNotification),
-) func(context.Context, *ClientConn, *CompleteElicitationNotification) {
+func serveCompletion(complete notificationHandler[*ClientConn, CompleteElicitationNotification]) notificationHandler[*ClientConn, CompleteElicitationNotification] {
 	return func(ctx context.Context, c *ClientConn, notification *CompleteElicitationNotification) {
 		if c.elicitations.receiveCompletion(notification.ElicitationID) && complete != nil {
 			complete(ctx, c, notification)
@@ -318,9 +287,9 @@ func serveCompletion(
 	}
 }
 
-// The request a handler is serving travels on its context, because no handle
-// names an inbound call: its identifier is not handed out. The connection knows
-// it already, to answer it.
+// servingRequestKey is where a handler's context carries the request it is
+// serving, because no handle names an inbound call: its identifier is not handed
+// out. The connection knows it already, to answer it.
 type servingRequestKey struct{}
 
 func withServingRequest(ctx context.Context, request *inboundRequest) context.Context {

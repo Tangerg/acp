@@ -5,14 +5,6 @@ import (
 	"slices"
 )
 
-// The capability table: on what condition a peer may be asked to serve each
-// standard method.
-//
-// It is hand-maintained because the schema links a method to its gating
-// capability only in prose. capabilities_internals_test.go holds it against the
-// generated method table in both directions, so a schema release that adds or
-// drops a method fails rather than leaving a hole in the gate.
-
 // A methodCapability is the advertisement that gates a method: one leaf of one
 // side's capabilities, read and written through the same descriptor so that the
 // gate and the derived advertisement cannot name different leaves.
@@ -57,10 +49,7 @@ func (c capabilityLeaf[Capabilities]) advertisedBy(agreed *Negotiated) bool {
 	return c.get(c.of(agreed))
 }
 
-func agentLeaf(
-	leaf string,
-	field capabilityField[AgentCapabilities],
-) capabilityLeaf[AgentCapabilities] {
+func agentLeaf(leaf string, field capabilityField[AgentCapabilities]) capabilityLeaf[AgentCapabilities] {
 	return capabilityLeaf[AgentCapabilities]{
 		leafPath:        "agentCapabilities." + leaf,
 		of:              func(agreed *Negotiated) *AgentCapabilities { return &agreed.AgentCapabilities },
@@ -68,10 +57,7 @@ func agentLeaf(
 	}
 }
 
-func clientLeaf(
-	leaf string,
-	field capabilityField[ClientCapabilities],
-) capabilityLeaf[ClientCapabilities] {
+func clientLeaf(leaf string, field capabilityField[ClientCapabilities]) capabilityLeaf[ClientCapabilities] {
 	return capabilityLeaf[ClientCapabilities]{
 		leafPath:        "clientCapabilities." + leaf,
 		of:              func(agreed *Negotiated) *ClientCapabilities { return &agreed.ClientCapabilities },
@@ -81,6 +67,11 @@ func clientLeaf(
 
 // gates maps every standard method to its method-level capability. A nil entry
 // leaves any parameter restrictions to the method's admission checks.
+//
+// It is hand-maintained because the schema links a method to its gating
+// capability only in prose. capabilities_internals_test.go holds it against the
+// generated method table in both directions, so a schema release that adds or
+// drops a method fails rather than leaving a hole in the gate.
 var gates = map[string]methodCapability{
 	methodInitialize:               nil,
 	methodAuthenticate:             nil,

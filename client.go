@@ -1,11 +1,13 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"iter"
 	"log/slog"
+	"strings"
 
 	"github.com/Tangerg/acp/jsonrpc"
 )
@@ -93,7 +95,7 @@ func NewClient(config *ClientConfig) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	dispatcher := newDispatcher(sideClient, config.methods(), config.CallFallback, config.NotifyFallback)
+	dispatcher := newDispatcher(sideClient, config.methods(), bindExtension(config.CallFallback, config.NotifyFallback))
 	capabilities, err := config.resolveCapabilities(dispatcher.serves)
 	if err != nil {
 		return nil, err
@@ -142,7 +144,7 @@ func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 func (c *ClientConfig) resolveCapabilities(serves func(method string) bool) (ClientCapabilities, error) {
 	if c.Terminal != nil {
 		if missing := unservedMethods(ClientCapabilities{Terminal: true}, serves); len(missing) > 0 {
-			return ClientCapabilities{}, fmt.Errorf("acp: incomplete TerminalHandlers: %v", missing)
+			return ClientCapabilities{}, fmt.Errorf("acp: incomplete TerminalHandlers: %s", strings.Join(missing, "; "))
 		}
 	}
 	modes, err := c.Elicitation.capabilities()
@@ -163,7 +165,7 @@ func (c *ClientConfig) resolveCapabilities(serves func(method string) bool) (Cli
 		}
 	}
 	if len(unserved) > 0 {
-		return ClientCapabilities{}, fmt.Errorf("acp: ClientConfig.Capabilities: %v", unserved)
+		return ClientCapabilities{}, fmt.Errorf("acp: ClientConfig.Capabilities: %s", strings.Join(unserved, "; "))
 	}
 	return stated, nil
 }
@@ -193,7 +195,7 @@ func (c *Client) Connect(ctx context.Context, transport Transport) (*ClientConn,
 // newClientConn assembles a connection whose read loop has not started.
 func newClientConn(client *Client, stream Connection) *ClientConn {
 	conn := &ClientConn{client: client}
-	conn.connection = newConnection(conn, client.dispatcher, stream, client.logger, client.limits)
+	conn.endpoint = newEndpoint(conn, client.dispatcher, stream, client.logger, client.limits)
 	return conn
 }
 
@@ -205,7 +207,7 @@ func (c *Client) Conns() iter.Seq[*ClientConn] { return c.conns.all() }
 // named for the connection because the specification already means something by
 // "session": a conversation, of which one connection carries many.
 type ClientConn struct {
-	connection
+	endpoint
 
 	client *Client
 	turns  clientTurns
@@ -220,10 +222,8 @@ func (c *ClientConn) session(id SessionID) *ClientSession {
 // identifier the agent did not offer, or one naming a terminal method, is
 // refused with [ErrNotAdvertised] before anything is sent.
 func (c *ClientConn) Authenticate(ctx context.Context, params *AuthenticateRequest) (*AuthenticateResponse, error) {
-	if params == nil {
-		params = new(AuthenticateRequest)
-	}
-	return callFor[AuthenticateResponse](ctx, &c.connection, methodAuthenticate, params)
+	params = cmp.Or(params, new(AuthenticateRequest))
+	return callFor[AuthenticateResponse](ctx, &c.endpoint, methodAuthenticate, params)
 }
 
 // Logout ends the authentication a client established, without ending the
@@ -231,20 +231,16 @@ func (c *ClientConn) Authenticate(ctx context.Context, params *AuthenticateReque
 //
 // Gated on agentCapabilities.auth.logout.
 func (c *ClientConn) Logout(ctx context.Context, params *LogoutRequest) (*LogoutResponse, error) {
-	if params == nil {
-		params = new(LogoutRequest)
-	}
-	return callFor[LogoutResponse](ctx, &c.connection, methodLogout, params)
+	params = cmp.Or(params, new(LogoutRequest))
+	return callFor[LogoutResponse](ctx, &c.endpoint, methodLogout, params)
 }
 
 // NewSession opens a conversation and returns its handle with the response,
 // which carries modes, configuration options and _meta. An agent that requires
 // authentication answers with [ErrAuthRequired]: authenticate, then retry.
 func (c *ClientConn) NewSession(ctx context.Context, params *NewSessionRequest) (*ClientSession, *NewSessionResponse, error) {
-	if params == nil {
-		params = new(NewSessionRequest)
-	}
-	response, err := callFor[NewSessionResponse](ctx, &c.connection, methodSessionNew, params)
+	params = cmp.Or(params, new(NewSessionRequest))
+	response, err := callFor[NewSessionResponse](ctx, &c.endpoint, methodSessionNew, params)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -256,28 +252,21 @@ func (c *ClientConn) NewSession(ctx context.Context, params *NewSessionRequest) 
 //
 // Gated on agentCapabilities.loadSession.
 func (c *ClientConn) LoadSession(ctx context.Context, params *LoadSessionRequest) (*ClientSession, *LoadSessionResponse, error) {
-	if params == nil {
-		params = new(LoadSessionRequest)
-	}
+	params = cmp.Or(params, new(LoadSessionRequest))
 	return reopenSession[LoadSessionResponse](ctx, c, methodSessionLoad, params)
 }
 
 // ResumeSession reopens a session the agent still has, without replaying it.
 //
 // Gated on agentCapabilities.sessionCapabilities.resume.
-func (c *ClientConn) ResumeSession(
-	ctx context.Context,
-	params *ResumeSessionRequest,
-) (*ClientSession, *ResumeSessionResponse, error) {
-	if params == nil {
-		params = new(ResumeSessionRequest)
-	}
+func (c *ClientConn) ResumeSession(ctx context.Context, params *ResumeSessionRequest) (*ClientSession, *ResumeSessionResponse, error) {
+	params = cmp.Or(params, new(ResumeSessionRequest))
 	return reopenSession[ResumeSessionResponse](ctx, c, methodSessionResume, params)
 }
 
 func reopenSession[Response any](ctx context.Context, c *ClientConn, method string, params sessionScoped) (*ClientSession, *Response, error) {
 	id := params.sessionID()
-	response, err := callFor[Response](ctx, &c.connection, method, params)
+	response, err := callFor[Response](ctx, &c.endpoint, method, params)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -289,10 +278,8 @@ func reopenSession[Response any](ctx context.Context, c *ClientConn, method stri
 //
 // Gated on agentCapabilities.sessionCapabilities.list.
 func (c *ClientConn) ListSessions(ctx context.Context, params *ListSessionsRequest) (*ListSessionsResponse, error) {
-	if params == nil {
-		params = new(ListSessionsRequest)
-	}
-	return callFor[ListSessionsResponse](ctx, &c.connection, methodSessionList, params)
+	params = cmp.Or(params, new(ListSessionsRequest))
+	return callFor[ListSessionsResponse](ctx, &c.endpoint, methodSessionList, params)
 }
 
 // DeleteSession removes a stored session, which may be one this connection
@@ -301,10 +288,8 @@ func (c *ClientConn) ListSessions(ctx context.Context, params *ListSessionsReque
 //
 // Gated on agentCapabilities.sessionCapabilities.delete.
 func (c *ClientConn) DeleteSession(ctx context.Context, params *DeleteSessionRequest) (*DeleteSessionResponse, error) {
-	if params == nil {
-		params = new(DeleteSessionRequest)
-	}
-	response, err := callFor[DeleteSessionResponse](ctx, &c.connection, methodSessionDelete, params)
+	params = cmp.Or(params, new(DeleteSessionRequest))
+	response, err := callFor[DeleteSessionResponse](ctx, &c.endpoint, methodSessionDelete, params)
 	if errors.Is(err, ErrResourceNotFound) {
 		return new(DeleteSessionResponse), nil
 	}
@@ -348,14 +333,12 @@ func (c *ClientConn) registerPermission(call *inboundRequest, request *RequestPe
 	}
 }
 
+type permissionHandler = requestHandler[*ClientConn, *RequestPermissionRequest, RequestPermissionResponse]
+
 // servePermission holds the handler's outcome to the options the agent offered,
 // as they were offered: the handler may edit the request it is given.
-func servePermission(
-	handler func(context.Context, *ClientConn, *RequestPermissionRequest) (*RequestPermissionResponse, error),
-) func(context.Context, *ClientConn, *RequestPermissionRequest) (*RequestPermissionResponse, error) {
-	return func(ctx context.Context, c *ClientConn, request *RequestPermissionRequest) (
-		*RequestPermissionResponse, error,
-	) {
+func servePermission(handler permissionHandler) permissionHandler {
+	return func(ctx context.Context, c *ClientConn, request *RequestPermissionRequest) (*RequestPermissionResponse, error) {
 		offered, err := newPermissionOptions(request.Options)
 		if err != nil {
 			return nil, newError(ErrorCodeInvalidParams, "%s", err)
@@ -364,8 +347,8 @@ func servePermission(
 		if err != nil || response == nil {
 			return response, err
 		}
-		if invalid := offered.check(response.Outcome); invalid != nil {
-			return nil, fmt.Errorf("acp: the permission handler's outcome is invalid: %w", invalid)
+		if outcomeErr := offered.check(response.Outcome); outcomeErr != nil {
+			return nil, fmt.Errorf("acp: the permission handler's outcome is invalid: %w", outcomeErr)
 		}
 		return response, nil
 	}

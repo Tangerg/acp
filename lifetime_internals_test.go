@@ -93,7 +93,7 @@ func TestDrainingPreservesNotificationsAndCancelsRequestWork(t *testing.T) {
 					conn.life.start(conn.deliverLoop)
 					<-entered
 				}
-				conn.endReading(nil)
+				conn.terminate(nil)
 				close(conn.life.readEnded)
 				if !duringDelivery {
 					conn.life.start(conn.deliverLoop)
@@ -122,7 +122,7 @@ func TestLifetimeCancelsWorkBeforeReleasingTheTransport(t *testing.T) {
 		cancelledBeforeRelease := make(chan bool, 1)
 		ended := make(chan struct{})
 		go func() {
-			life.endReading(nil, func() error {
+			life.terminate(nil, func() error {
 				select {
 				case <-life.ctx.Done():
 					cancelledBeforeRelease <- true
@@ -156,7 +156,7 @@ func TestLifetimeCancelsWorkBeforeReleasingTheTransport(t *testing.T) {
 func TestClosingWaitsForTheReaderToFinishDeliveringItsLastResponse(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn := newTestAgentConn(t)
-		call, _ := conn.calls.begin(nil, nil)
+		call, _ := conn.calls.begin(callObserver{})
 		stream := &lastResponseStream{
 			response: &jsonrpc.Response{ID: call.id, Result: json.RawMessage(`{}`)},
 			entered:  make(chan struct{}), resume: make(chan struct{}),
@@ -169,7 +169,7 @@ func TestClosingWaitsForTheReaderToFinishDeliveringItsLastResponse(t *testing.T)
 		}
 		synctest.Wait()
 		select {
-		case <-conn.over():
+		case <-conn.done():
 			t.Error("delivery ended while the reader still held a response")
 		default:
 		}

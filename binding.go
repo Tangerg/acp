@@ -9,16 +9,25 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
-// A binding decodes the parameters at admission. The worker receives the action
-// bound to that typed request, even when a later message renegotiates the link.
+// A methodBinding decodes the parameters at admission. The worker receives the
+// action bound to that typed request, even when a later message renegotiates the
+// link.
 type methodBinding[Conn any] struct {
 	request func(*dispatch[Conn], *inboundRequest) registration
 	notify  func(context.Context, Conn, *jsonrpc.Request) error
 }
 
-func bindRequest[Conn, Params any](
-	prepare func(*dispatch[Conn], *inboundRequest, *Params) registration,
-) *methodBinding[Conn] {
+// A requestHandler serves one method for the application. Conn is the handle the
+// method is scoped to: a connection or a session.
+type requestHandler[Conn, Request, Response any] func(context.Context, Conn, Request) (*Response, error)
+
+type notificationHandler[Conn, Params any] func(context.Context, Conn, *Params)
+
+// A registrar admits a request on the ordered delivery loop, before its handler
+// starts. Returning a registration that already runs answers without the handler.
+type registrar[Conn, Params any] func(Conn, *inboundRequest, *Params) registration
+
+func bindRequest[Conn, Params any](prepare func(*dispatch[Conn], *inboundRequest, *Params) registration) *methodBinding[Conn] {
 	return &methodBinding[Conn]{request: func(d *dispatch[Conn], call *inboundRequest) registration {
 		params, err := decodeParams[Params](&call.Request)
 		if err != nil {
@@ -28,23 +37,18 @@ func bindRequest[Conn, Params any](
 	}}
 }
 
-func handled[Conn, Params, Response any](
-	handler func(context.Context, Conn, *Params) (*Response, error),
-) *methodBinding[Conn] {
+func handled[Conn, Params, Response any](handler requestHandler[Conn, *Params, Response]) *methodBinding[Conn] {
 	return admitted(handler, nil)
 }
 
-func admitted[Conn, Params, Response any](
-	handler func(context.Context, Conn, *Params) (*Response, error),
-	before func(Conn, *inboundRequest, *Params) registration,
-) *methodBinding[Conn] {
+func admitted[Conn, Params, Response any](handler requestHandler[Conn, *Params, Response], register registrar[Conn, Params]) *methodBinding[Conn] {
 	if handler == nil {
 		return nil
 	}
 	return bindRequest(func(d *dispatch[Conn], call *inboundRequest, params *Params) registration {
 		var entry registration
-		if before != nil {
-			entry = before(d.conn, call, params)
+		if register != nil {
+			entry = register(d.conn, call, params)
 			if entry.run != nil {
 				return entry
 			}
@@ -58,9 +62,9 @@ func admitted[Conn, Params, Response any](
 				return nil, newError(ErrorCodeInternalError, "handler for method %q returned a nil response", call.Method)
 			}
 			if checked, ok := any(response).(outboundChecked); ok {
-				if invalid := checked.checkOutbound(d.negotiation.agreed()); invalid != nil {
+				if checkErr := checked.checkOutbound(d.negotiation.agreed()); checkErr != nil {
 					return nil, fmt.Errorf("acp: the handler for %q returned a response the negotiated capabilities do not permit: %w",
-						call.Method, invalid)
+						call.Method, checkErr)
 				}
 			}
 			return response, nil
@@ -69,15 +73,43 @@ func admitted[Conn, Params, Response any](
 	})
 }
 
-func notified[Conn, Params any](handle func(context.Context, Conn, *Params)) *methodBinding[Conn] {
+func notified[Conn, Params any](handler notificationHandler[Conn, Params]) *methodBinding[Conn] {
 	return &methodBinding[Conn]{notify: func(ctx context.Context, conn Conn, request *jsonrpc.Request) error {
 		params, err := decodeParams[Params](request)
 		if err != nil {
 			return err
 		}
-		handle(ctx, conn, params)
+		handler(ctx, conn, params)
 		return nil
 	}}
+}
+
+// bindExtension serves every method the specification does not define. Only a name
+// reserved for extensions reaches a fallback, which keeps today's fallback from
+// claiming tomorrow's standard method. Any other request is answered as not
+// implemented and any other notification is ignored, as the protocol asks.
+func bindExtension[Conn any](callFallback func(context.Context, Conn, *ExtRequest) (any, error), notifyFallback notificationHandler[Conn, ExtNotification]) *methodBinding[Conn] {
+	return &methodBinding[Conn]{
+		request: func(d *dispatch[Conn], call *inboundRequest) registration {
+			if callFallback == nil || !reservedForExtensions(call.Method) {
+				return answered(nil, methodNotImplemented(call.Method))
+			}
+			extension := &ExtRequest{Method: call.Method, Params: call.Params}
+			return registration{run: func() (any, error) {
+				result, err := callFallback(call.ctx, d.conn, extension)
+				if result == nil && err == nil {
+					return struct{}{}, nil
+				}
+				return result, err
+			}}
+		},
+		notify: func(ctx context.Context, conn Conn, request *jsonrpc.Request) error {
+			if notifyFallback != nil && reservedForExtensions(request.Method) {
+				notifyFallback(ctx, conn, &ExtNotification{Method: request.Method, Params: request.Params})
+			}
+			return nil
+		},
+	}
 }
 
 // emptyParams stands in for an absent or null params member, both of which the

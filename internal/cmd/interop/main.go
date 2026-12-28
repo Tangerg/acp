@@ -79,11 +79,7 @@ func run(agentCommand []string, dir string, provenance interop.Provenance) error
 const scenarioBudget = 60 * time.Second
 
 // record runs one scenario and returns what crossed the wire.
-func record(
-	agentCommand []string,
-	scenario interop.Scenario,
-	provenance interop.Provenance,
-) (*interop.Transcript, error) {
+func record(agentCommand []string, scenario interop.Scenario, provenance interop.Provenance) (*interop.Transcript, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), scenarioBudget)
 	defer cancel()
 

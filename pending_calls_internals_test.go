@@ -219,24 +219,24 @@ func TestAbandonedTerminalCleanupWaitsForLocallyOccupiedCallCapacity(t *testing.
 
 func TestPendingCallAdmissionReleasesUnsentAndCompletedReservations(t *testing.T) {
 	pending := newCalls(1)
-	first, err := pending.begin(nil, nil)
+	first, err := pending.begin(callObserver{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pending.begin(nil, nil); !errors.Is(err, ErrLimitExceeded) {
+	if _, err := pending.begin(callObserver{}); !errors.Is(err, ErrLimitExceeded) {
 		t.Fatalf("full admission returned %v", err)
 	}
 	pending.take(first.id)
-	second, err := pending.begin(nil, nil)
+	second, err := pending.begin(callObserver{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pending.deliver(&jsonrpc.Response{ID: second.id})
-	if _, err := pending.begin(nil, nil); err != nil {
+	if _, err := pending.begin(callObserver{}); err != nil {
 		t.Fatal(err)
 	}
 	pending.close()
-	if _, err := pending.begin(nil, nil); !errors.Is(err, ErrConnectionClosed) {
+	if _, err := pending.begin(callObserver{}); !errors.Is(err, ErrConnectionClosed) {
 		t.Fatalf("closed admission returned %v", err)
 	}
 	if _, err := (Limits{PendingCalls: -1}).resolve(); err == nil {

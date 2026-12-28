@@ -34,7 +34,7 @@ type noteSession struct {
 	toolCalls atomic.Uint64
 }
 
-// A file can belong to several conversations. Its owner serializes the complete
+// A noteFile can belong to several conversations. It serializes the complete
 // read-modify-write; a lock on session lookup cannot protect that transaction.
 // ACP read/write has no CAS, so writes by another process remain outside it.
 type noteFile struct {
@@ -49,11 +49,7 @@ func newSessions() *sessions {
 	}
 }
 
-func (s *sessions) newSession(
-	_ context.Context,
-	conn *acp.AgentConn,
-	request *acp.NewSessionRequest,
-) (*acp.NewSessionResponse, error) {
+func (s *sessions) newSession(_ context.Context, conn *acp.AgentConn, request *acp.NewSessionRequest) (*acp.NewSessionResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := noteFileKey{connection: conn, path: filepath.Join(request.Cwd, notesFilename)}
@@ -68,11 +64,7 @@ func (s *sessions) newSession(
 	return &acp.NewSessionResponse{SessionID: id}, nil
 }
 
-func (s *sessions) prompt(
-	ctx context.Context,
-	session *acp.AgentSession,
-	request *acp.PromptRequest,
-) (*acp.PromptResponse, error) {
+func (s *sessions) prompt(ctx context.Context, session *acp.AgentSession, request *acp.PromptRequest) (*acp.PromptResponse, error) {
 	s.mu.Lock()
 	conversation := s.open[session.ID()]
 	s.mu.Unlock()
@@ -83,11 +75,7 @@ func (s *sessions) prompt(
 	return conversation.prompt(ctx, session, request)
 }
 
-func (s *noteSession) prompt(
-	ctx context.Context,
-	session *acp.AgentSession,
-	request *acp.PromptRequest,
-) (*acp.PromptResponse, error) {
+func (s *noteSession) prompt(ctx context.Context, session *acp.AgentSession, request *acp.PromptRequest) (*acp.PromptResponse, error) {
 	capabilities := session.Conn().Negotiated().ClientCapabilities.Fs
 	if !capabilities.ReadTextFile || !capabilities.WriteTextFile {
 		if err := say(ctx, session, "Appending a note requires both file read and write access."); err != nil {

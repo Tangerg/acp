@@ -11,27 +11,16 @@ import (
 // it serves, and where the extension methods it does not define go. One client
 // or agent shares it across its connections; a [dispatch] serves one of them.
 type dispatcher[Conn any] struct {
-	serving        methodSide
-	methods        map[string]*methodBinding[Conn]
-	callFallback   func(context.Context, Conn, *ExtRequest) (any, error)
-	notifyFallback func(context.Context, Conn, *ExtNotification)
+	serving   methodSide
+	methods   map[string]*methodBinding[Conn]
+	extension *methodBinding[Conn]
 }
 
 // newDispatcher keeps the rows that are bound: a method whose handler is not set
 // has no row, so it is neither advertised nor dispatched to.
-func newDispatcher[Conn any](
-	serving methodSide,
-	methods map[string]*methodBinding[Conn],
-	callFallback func(context.Context, Conn, *ExtRequest) (any, error),
-	notifyFallback func(context.Context, Conn, *ExtNotification),
-) *dispatcher[Conn] {
+func newDispatcher[Conn any](serving methodSide, methods map[string]*methodBinding[Conn], extension *methodBinding[Conn]) *dispatcher[Conn] {
 	maps.DeleteFunc(methods, func(_ string, binding *methodBinding[Conn]) bool { return binding == nil })
-	return &dispatcher[Conn]{
-		serving:        serving,
-		methods:        methods,
-		callFallback:   callFallback,
-		notifyFallback: notifyFallback,
-	}
+	return &dispatcher[Conn]{serving: serving, methods: methods, extension: extension}
 }
 
 // serves reports whether a standard method has a row, which is what a derived
@@ -41,17 +30,16 @@ func (d *dispatcher[Conn]) serves(method string) bool {
 	return bound
 }
 
-// A dispatch is a dispatcher serving one connection, and that connection's link
-// side.
+// A dispatch is a dispatcher serving one connection, as that link's receiver.
 type dispatch[Conn any] struct {
 	*dispatcher[Conn]
 	conn        Conn
 	negotiation *negotiation
 }
 
-// judge selects the binding under the agreement at this point in wire order.
-// An extension has no standard binding and keeps its raw parameters.
-func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], *Error) {
+// resolveBinding selects the binding that serves a request under the agreement at
+// this point in wire order, or says why the peer may not be served.
+func (d *dispatch[Conn]) resolveBinding(request *jsonrpc.Request) (*methodBinding[Conn], *Error) {
 	method := request.Method
 	agreed := d.negotiation.agreed()
 	// Anything else served before initialize would be served under capabilities
@@ -61,7 +49,7 @@ func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], 
 	}
 	descriptor, standard := standardMethods[method]
 	if !standard {
-		return nil, nil
+		return d.extension, nil
 	}
 	switch {
 	case request.IsCall() && descriptor.shape == shapeNotification:
@@ -72,8 +60,8 @@ func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], 
 		return nil, newError(ErrorCodeMethodNotFound, "method %q is served by the other peer", method)
 	}
 	if agreed != nil {
-		if refusal := agreed.refusesInbound(method); refusal != nil {
-			return nil, refusal
+		if err := agreed.refusesInbound(method); err != nil {
+			return nil, err
 		}
 	}
 	binding, bound := d.methods[method]
@@ -84,40 +72,19 @@ func (d *dispatch[Conn]) judge(request *jsonrpc.Request) (*methodBinding[Conn], 
 }
 
 func (d *dispatch[Conn]) register(call *inboundRequest) registration {
-	binding, refusal := d.judge(&call.Request)
-	switch {
-	case refusal != nil:
-		return answered(nil, refusal)
-	case binding != nil:
-		return binding.request(d, call)
-	case d.callFallback == nil || !reservedForExtensions(call.Method):
-		return answered(nil, methodNotImplemented(call.Method))
+	binding, err := d.resolveBinding(&call.Request)
+	if err != nil {
+		return answered(nil, err)
 	}
-	extension := &ExtRequest{Method: call.Method, Params: call.Params}
-	return registration{run: func() (any, error) {
-		result, err := d.callFallback(call.ctx, d.conn, extension)
-		if result == nil && err == nil {
-			return struct{}{}, nil
-		}
-		return result, err
-	}}
+	return binding.request(d, call)
 }
 
-// serveNotification handles one notification on the ordered delivery loop. One
-// this side does not recognise is ignored silently, as the protocol asks, which
-// also keeps today's fallback from claiming tomorrow's standard notification. A
-// standard one it refuses is returned to be logged.
 func (d *dispatch[Conn]) serveNotification(ctx context.Context, request *jsonrpc.Request) error {
-	binding, refusal := d.judge(request)
-	switch {
-	case refusal != nil:
-		return refusal
-	case binding != nil:
-		return binding.notify(ctx, d.conn, request)
-	case d.notifyFallback != nil && reservedForExtensions(request.Method):
-		d.notifyFallback(ctx, d.conn, &ExtNotification{Method: request.Method, Params: request.Params})
+	binding, err := d.resolveBinding(request)
+	if err != nil {
+		return err
 	}
-	return nil
+	return binding.notify(ctx, d.conn, request)
 }
 
 func methodNotImplemented(method string) *Error {

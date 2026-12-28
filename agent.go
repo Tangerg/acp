@@ -1,11 +1,13 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"iter"
 	"log/slog"
+	"strings"
 )
 
 // AgentConfig defines an agent's identity, handlers and capability
@@ -64,11 +66,7 @@ type AgentConfig struct {
 	// SetMode and SetConfigOption are gated by data rather than capability: an
 	// agent offers modes and options by returning them from session/new.
 	SetMode         func(ctx context.Context, session *AgentSession, request *SetSessionModeRequest) (*SetSessionModeResponse, error)
-	SetConfigOption func(
-		ctx context.Context,
-		session *AgentSession,
-		request *SetSessionConfigOptionRequest,
-	) (*SetSessionConfigOptionResponse, error)
+	SetConfigOption func(ctx context.Context, session *AgentSession, request *SetSessionConfigOptionRequest) (*SetSessionConfigOptionResponse, error)
 
 	// Logout advertises auth.logout.
 	Logout func(ctx context.Context, conn *AgentConn, request *LogoutRequest) (*LogoutResponse, error)
@@ -121,7 +119,7 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	dispatcher := newDispatcher(sideAgent, config.methods(), config.CallFallback, config.NotifyFallback)
+	dispatcher := newDispatcher(sideAgent, config.methods(), bindExtension(config.CallFallback, config.NotifyFallback))
 	capabilities, err := config.resolveCapabilities(dispatcher.serves)
 	if err != nil {
 		return nil, err
@@ -169,7 +167,7 @@ func (a *AgentConfig) resolveCapabilities(serves func(method string) bool) (Agen
 	}
 	stated := deepCopy(*a.Capabilities)
 	if unserved := unservedMethods(stated, serves); len(unserved) > 0 {
-		return AgentCapabilities{}, fmt.Errorf("acp: AgentConfig.Capabilities: %v", unserved)
+		return AgentCapabilities{}, fmt.Errorf("acp: AgentConfig.Capabilities: %s", strings.Join(unserved, "; "))
 	}
 	return stated, nil
 }
@@ -178,9 +176,7 @@ func (a *AgentConfig) resolveCapabilities(serves func(method string) bool) (Agen
 // that opened runs once the answer is on the wire. A load or resume names its
 // session on the wire, read here before a handler could edit its request;
 // session/new learns it only from the answer.
-func opensSession[Request any](
-	opened func(context.Context, *AgentSession),
-) func(*AgentConn, *inboundRequest, *Request) registration {
+func opensSession[Request any](opened func(context.Context, *AgentSession)) registrar[*AgentConn, Request] {
 	if opened == nil {
 		return nil
 	}
@@ -203,9 +199,7 @@ func opensSession[Request any](
 
 // inSession adapts a session-scoped request to a handler given the
 // session's handle, or to nothing when the handler is not set.
-func inSession[Request sessionScoped, Response any](
-	handler func(context.Context, *AgentSession, Request) (*Response, error),
-) func(context.Context, *AgentConn, Request) (*Response, error) {
+func inSession[Request sessionScoped, Response any](handler requestHandler[*AgentSession, Request, Response]) requestHandler[*AgentConn, Request, Response] {
 	if handler == nil {
 		return nil
 	}
@@ -233,7 +227,7 @@ func (a *Agent) Connect(ctx context.Context, transport Transport) (*AgentConn, e
 // newAgentConn assembles a connection whose read loop has not started.
 func newAgentConn(agent *Agent, stream Connection) *AgentConn {
 	conn := &AgentConn{agent: agent}
-	conn.connection = newConnection(conn, agent.dispatcher, stream, agent.logger, agent.limits)
+	conn.endpoint = newEndpoint(conn, agent.dispatcher, stream, agent.logger, agent.limits)
 	return conn
 }
 
@@ -264,7 +258,7 @@ func (a *Agent) Conns() iter.Seq[*AgentConn] { return a.conns.all() }
 // An AgentConn is one logical connection to a client. It serves rather than
 // drives, so sessions reach an agent through its handlers.
 type AgentConn struct {
-	connection
+	endpoint
 
 	agent *Agent
 	turns agentTurns
@@ -279,10 +273,7 @@ func (c *AgentConn) session(id SessionID) *AgentSession {
 // this connection is serving, for the phases before a session exists. It must be
 // called with the context the handler was given, because the request being
 // served is the scope.
-func (c *AgentConn) CreateElicitation(
-	ctx context.Context,
-	params *CreateElicitationParams,
-) (*CreateElicitationResponse, error) {
+func (c *AgentConn) CreateElicitation(ctx context.Context, params *CreateElicitationParams) (*CreateElicitationResponse, error) {
 	call, serving := servingRequest(ctx)
 	if !serving || call.owner != c.requests {
 		return nil, errors.New("acp: AgentConn.CreateElicitation must be called from a handler, with the " +
@@ -304,9 +295,7 @@ func (c *AgentConn) CreateElicitation(
 // an ID whose create response did not accept. When the transport proves a failed
 // send committed nothing, the ID stays outstanding so the caller can retry.
 func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteElicitationNotification) error {
-	if params == nil {
-		params = new(CompleteElicitationNotification)
-	}
+	params = cmp.Or(params, new(CompleteElicitationNotification))
 	if err := c.checkOutbound(ctx, methodElicitationComplete, params); err != nil {
 		return err
 	}
@@ -319,8 +308,9 @@ func (c *AgentConn) CompleteElicitation(ctx context.Context, params *CompleteEli
 	return err
 }
 
-// The close applies to the turn preceding it on the wire. By the time the
-// application's close handler runs, another prompt may already own the session.
+// registerCloseSession applies the close to the turn preceding it on the wire. By
+// the time the application's close handler runs, another prompt may already own
+// the session.
 func (c *AgentConn) registerCloseSession(_ *inboundRequest, request *CloseSessionRequest) registration {
 	c.turns.cancel(request.SessionID, ErrSessionClosed)
 	return registration{}
@@ -367,12 +357,8 @@ func (c *AgentConn) registerPrompt(call *inboundRequest, request *PromptRequest)
 // servePrompt answers a cancelled turn with the cancelled stop reason whatever
 // its handler returned: model and tool libraries abort with their context's
 // error, and the protocol warns against relaying that as -32603.
-func servePrompt(
-	handler func(context.Context, *AgentSession, *PromptRequest) (*PromptResponse, error),
-) func(context.Context, *AgentConn, *PromptRequest) (*PromptResponse, error) {
-	return func(ctx context.Context, c *AgentConn, request *PromptRequest) (
-		*PromptResponse, error,
-	) {
+func servePrompt(handler requestHandler[*AgentSession, *PromptRequest, PromptResponse]) requestHandler[*AgentConn, *PromptRequest, PromptResponse] {
+	return func(ctx context.Context, c *AgentConn, request *PromptRequest) (*PromptResponse, error) {
 		// The turn is the one registration claimed: a handler that edits its
 		// request cannot redirect the commit to another session.
 		session := request.SessionID
@@ -390,9 +376,7 @@ func servePrompt(
 
 // serveCancel runs in wire order, behind the responses the client sent before it,
 // so the agent's own calls return their answers rather than the cancellation.
-func serveCancel(
-	handler func(context.Context, *AgentSession, *CancelNotification),
-) func(context.Context, *AgentConn, *CancelNotification) {
+func serveCancel(handler notificationHandler[*AgentSession, CancelNotification]) notificationHandler[*AgentConn, CancelNotification] {
 	return func(ctx context.Context, c *AgentConn, notification *CancelNotification) {
 		c.turns.cancel(notification.SessionID, ErrTurnCancelled)
 		if handler != nil {

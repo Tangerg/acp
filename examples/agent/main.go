@@ -70,8 +70,9 @@ func say(ctx context.Context, session *acp.AgentSession, text string) error {
 	})
 }
 
-// Text and resource links are baseline prompt content. A link remains a
-// reference: its URI alone does not authorize reading a file or fetching a URL.
+// promptText joins the baseline prompt content: text and resource links. A link
+// remains a reference: its URI alone does not authorize reading a file or
+// fetching a URL.
 func promptText(request *acp.PromptRequest) string {
 	var parts []string
 	for _, block := range request.Prompt {

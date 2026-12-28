@@ -58,7 +58,7 @@ func TestClosedConnectionsLeaveTheirRegistryWithoutEnumeration(t *testing.T) {
 
 func TestAConnectionThatEndsBeforeRegistrationIsNotRetained(t *testing.T) {
 	life := newLifetime()
-	life.endReading(nil, func() error { return nil })
+	life.terminate(nil, func() error { return nil })
 	var connections registry[*lifetime]
 	connections.add(life, life)
 	if len(connections.open) != 0 {

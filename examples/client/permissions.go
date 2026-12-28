@@ -12,10 +12,11 @@ import (
 	"github.com/Tangerg/acp"
 )
 
-// One process-owned reader associates every line with the question displayed
-// before that read. Cancellation releases a handler immediately; its late line
-// is discarded before another question can be displayed. Stdin itself may not
-// support interrupting a read, so no request owns or starts a reader goroutine.
+// A permissionPrompt owns the process's one reader, which associates every line
+// with the question displayed before that read. Cancellation releases a handler
+// immediately; its late line is discarded before another question can be
+// displayed. Stdin itself may not support interrupting a read, so no request owns
+// or starts a reader goroutine.
 type permissionPrompt struct {
 	questions chan permissionQuestion
 	stopped   <-chan struct{}
@@ -66,11 +67,7 @@ func (p *permissionPrompt) serve(ctx context.Context, input *bufio.Reader, outpu
 	}
 }
 
-func (p *permissionPrompt) requestPermission(
-	ctx context.Context,
-	_ *acp.ClientConn,
-	request *acp.RequestPermissionRequest,
-) (*acp.RequestPermissionResponse, error) {
+func (p *permissionPrompt) requestPermission(ctx context.Context, _ *acp.ClientConn, request *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 	question := permissionQuestion{
 		cancelled: ctx.Done(), request: request, answer: make(chan permissionAnswer, 1),
 	}
@@ -95,11 +92,7 @@ func cancelledPermission() *acp.RequestPermissionResponse {
 	return &acp.RequestPermissionResponse{Outcome: &acp.RequestPermissionOutcomeCancelled{}}
 }
 
-func choosePermission(
-	input *bufio.Reader,
-	output io.Writer,
-	request *acp.RequestPermissionRequest,
-) (*acp.RequestPermissionResponse, error) {
+func choosePermission(input *bufio.Reader, output io.Writer, request *acp.RequestPermissionRequest) (*acp.RequestPermissionResponse, error) {
 	title, _ := request.ToolCall.Title.Get()
 	lines := []string{fmt.Sprintf("\n\nthe agent wants to: %s\n", title)}
 	for index, option := range request.Options {

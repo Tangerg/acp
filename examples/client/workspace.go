@@ -13,8 +13,9 @@ import (
 
 const workspaceFileMode = 0o600
 
-// The open directory owns containment throughout I/O, including symlink
-// resolution. A path check followed by ordinary file I/O cannot make that promise.
+// A workspace is an open directory, which owns containment throughout I/O,
+// including symlink resolution. A path check followed by ordinary file I/O cannot
+// make that promise.
 type workspace struct {
 	root *os.Root
 }
@@ -38,11 +39,7 @@ func (w *workspace) relativePath(path string) (string, error) {
 	return relative, nil
 }
 
-func (w *workspace) readTextFile(
-	ctx context.Context,
-	_ *acp.ClientConn,
-	request *acp.ReadTextFileRequest,
-) (*acp.ReadTextFileResponse, error) {
+func (w *workspace) readTextFile(ctx context.Context, _ *acp.ClientConn, request *acp.ReadTextFileRequest) (*acp.ReadTextFileResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -60,11 +57,7 @@ func (w *workspace) readTextFile(
 	return &acp.ReadTextFileResponse{Content: window(string(content), request.Line, request.Limit)}, nil
 }
 
-func (w *workspace) writeTextFile(
-	ctx context.Context,
-	_ *acp.ClientConn,
-	request *acp.WriteTextFileRequest,
-) (*acp.WriteTextFileResponse, error) {
+func (w *workspace) writeTextFile(ctx context.Context, _ *acp.ClientConn, request *acp.WriteTextFileRequest) (*acp.WriteTextFileResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

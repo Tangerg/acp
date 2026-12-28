@@ -61,7 +61,7 @@ func TestSessionCloseCancelsTheTurnAtItsWirePosition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return call, conn.side.register(call)
+		return call, conn.receiver.register(call)
 	}
 	first, prompt := dispatch(rawCall(1, methodSessionPrompt, promptParams))
 	_, closing := dispatch(rawCall(2, methodSessionClose, cancelParams))
@@ -99,7 +99,7 @@ func TestAuthenticationUsesTheOfferPrecedingItsRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := conn.side.register(call)
+	entry := conn.receiver.register(call)
 	var later InitializeRequest
 	later.ClientCapabilities.Auth.Terminal = true
 	conn.registerInitialize(&later)
@@ -212,19 +212,19 @@ func TestAnUnimplementedMethodIsNotFound(t *testing.T) {
 func TestAnUnrecognisedNotificationIsIgnoredSilently(t *testing.T) {
 	conn := newTestClientConn(t, ClientConfig{})
 	for _, method := range []string{"vendor/unprefixed", "_vendor.example/unhandled"} {
-		if err := conn.side.serveNotification(t.Context(), rawNotification(method, `{}`)); err != nil {
+		if err := conn.receiver.serveNotification(t.Context(), rawNotification(method, `{}`)); err != nil {
 			t.Errorf("%s was reported as %v; it should be ignored", method, err)
 		}
 	}
-	if err := conn.side.serveNotification(t.Context(), rawNotification(methodSessionUpdate, `[]`)); err == nil {
+	if err := conn.receiver.serveNotification(t.Context(), rawNotification(methodSessionUpdate, `[]`)); err == nil {
 		t.Error("a malformed standard notification was not reported")
 	}
 }
 
 // A method the other peer serves is not this side's to judge against a
 // capability: an agent asked to read a file refuses because agents do not serve
-// that method, whatever the client advertised about itself. The judge used to
-// read the client's own fs capability and blame it in the refusal.
+// that method, whatever the client advertised about itself, so the refusal must
+// not blame the client's own fs capability.
 func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
 	for name, request := range map[string]InitializeRequest{
 		"the client advertised it for itself": {
@@ -240,7 +240,7 @@ func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = conn.side.register(call).run()
+			_, err = conn.receiver.register(call).run()
 			var failure *Error
 			if !errors.As(err, &failure) || failure.Code != ErrorCodeMethodNotFound || !strings.Contains(failure.Message, "other peer") {
 				t.Fatalf("refused with %v, want method-not-found naming the other peer", err)

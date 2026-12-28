@@ -192,8 +192,8 @@ func TestSessionOpenedSurvivesDeliveryEndingDuringItsSuccessfulWrite(t *testing.
 		t.Fatal("session/new was not admitted")
 	}
 	response := (<-stream.observed).(*jsonrpc.Response)
-	conn.endReading(nil)
-	<-conn.over()
+	conn.terminate(nil)
+	<-conn.done()
 	close(stream.resume)
 	if err := conn.Wait(); err != nil {
 		t.Fatal(err)

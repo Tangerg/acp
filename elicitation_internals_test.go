@@ -36,7 +36,7 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 				blocked := &blockedElicitationStream{Connection: stream, entered: make(chan struct{})}
 				conn.transport = blocked
 				conn.run()
-				defer conn.endReading(nil)
+				defer conn.terminate(nil)
 				parent, err := conn.requests.accept(conn.life.ctx, inboundFor(jsonrpc.Int64ID(9)))
 				if err != nil {
 					t.Fatal(err)
@@ -74,7 +74,7 @@ func TestAScopedElicitationWriteSharesItsParentsResponseDeadline(t *testing.T) {
 					}
 				default:
 					t.Error("the response deadline did not bound both the scoped write and its response")
-					conn.endReading(nil)
+					conn.terminate(nil)
 					<-answered
 				}
 				if err := <-elicited; err == nil {

@@ -11,10 +11,10 @@ import (
 	"github.com/Tangerg/acp/jsonrpc"
 )
 
-// A side is the half of the protocol a link serves. There is one link type for
+// A receiver serves what the peer sends over a link. There is one link type for
 // both peers because the two directions are the same grammar read from opposite
 // ends: an agent answering a prompt is simultaneously a caller.
-type side interface {
+type receiver interface {
 	// register runs on the ordered delivery loop, before a call is dispatched,
 	// so that the state it records follows the order the peer sent messages in
 	// rather than the order goroutines happen to run. It must not block.
@@ -44,7 +44,7 @@ func answered(result any, err error) registration {
 // after Wait has begun draining it.
 type link struct {
 	transport Connection
-	side      side
+	receiver  receiver
 	logger    *slog.Logger
 
 	life     *lifetime
@@ -53,7 +53,7 @@ type link struct {
 	queue    *queue
 }
 
-func newLink(transport Connection, half side, logger *slog.Logger, limits Limits) *link {
+func newLink(transport Connection, receiver receiver, logger *slog.Logger, limits Limits) *link {
 	if logger == nil {
 		// nil means discard and never a default: an agent's stdout is the
 		// protocol stream, so a well-meant default logger would corrupt it.
@@ -61,7 +61,7 @@ func newLink(transport Connection, half side, logger *slog.Logger, limits Limits
 	}
 	return &link{
 		transport: transport,
-		side:      half,
+		receiver:  receiver,
 		logger:    logger,
 		life:      newLifetime(),
 		calls:     newCalls(limits.PendingCalls),
@@ -88,9 +88,9 @@ func (l *link) readLoop() {
 		}
 		if err != nil {
 			// A Read unblocked by this side closing the transport is the owner
-			// already inside endReading, and re-entering it would wait on itself.
+			// already inside terminate, and re-entering it would wait on itself.
 			if l.life.ctx.Err() == nil {
-				l.endReading(err)
+				l.terminate(err)
 			}
 			return
 		}
@@ -115,8 +115,9 @@ func (l *link) undecodable(decodeErr *jsonrpc.DecodeError) bool {
 	return l.refuse(jsonrpc.NullID(), &Error{Code: code, Message: code.String()})
 }
 
-// A refusal has no admitted handler. The delivery queue orders its write with
-// subsequent messages and accounts for it while the peer is still reading.
+// refuse answers a message that has no admitted handler. The delivery queue
+// orders the write with subsequent messages and accounts for it while the peer
+// is still reading.
 func (l *link) refuse(id jsonrpc.ID, failure *Error) bool {
 	return l.enqueue(func() {
 		ctx, cancel := l.life.detached()
@@ -131,18 +132,18 @@ func (l *link) admit(message jsonrpc.Message) bool {
 	switch message := message.(type) {
 	case *jsonrpc.Response:
 		if message == nil {
-			l.endReading(errors.New("acp: transport returned a nil response"))
+			l.terminate(errors.New("acp: transport returned a nil response"))
 			return false
 		}
 		return l.enqueue(func() { l.calls.deliver(message) })
 	case *jsonrpc.Request:
 		if message == nil {
-			l.endReading(errors.New("acp: transport returned a nil request"))
+			l.terminate(errors.New("acp: transport returned a nil request"))
 			return false
 		}
 		return l.admitRequest(message)
 	default:
-		l.endReading(fmt.Errorf("acp: transport returned an invalid message of type %T", message))
+		l.terminate(fmt.Errorf("acp: transport returned an invalid message of type %T", message))
 		return false
 	}
 }
@@ -163,7 +164,7 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 		return l.refuse(request.ID, newError(ErrorCodeInvalidRequest, "%s", err))
 	}
 	if err != nil {
-		l.endReading(err)
+		l.terminate(err)
 		return false
 	}
 	// The request's own context carries its identity to a handler that names the
@@ -179,7 +180,7 @@ func (l *link) admitRequest(request *jsonrpc.Request) bool {
 
 func (l *link) enqueue(deliver func()) bool {
 	if err := l.queue.push(deliver); err != nil {
-		l.endReading(err)
+		l.terminate(err)
 		return false
 	}
 	return true
@@ -215,14 +216,14 @@ func (l *link) deliverNotification(request *jsonrpc.Request) {
 	if ctx.Err() != nil {
 		ctx = context.WithoutCancel(ctx)
 	}
-	if err := l.side.serveNotification(ctx, request); err != nil {
+	if err := l.receiver.serveNotification(ctx, request); err != nil {
 		l.logger.Warn("a notification was refused",
 			slog.String("method", request.Method), slog.Any("error", err))
 	}
 }
 
 func (l *link) deliverCall(call *inboundRequest) {
-	entry := l.side.register(call)
+	entry := l.receiver.register(call)
 	call.Params = nil // the bound handler now owns the parameters it needs
 	l.life.start(func() {
 		var written any
@@ -252,8 +253,8 @@ func (l *link) cancelInflight(request *jsonrpc.Request) {
 	l.requests.cancel(params.RequestID)
 }
 
-func (l *link) endReading(cause error) bool {
-	return l.life.endReading(cause, func() error {
+func (l *link) terminate(cause error) bool {
+	return l.life.terminate(cause, func() error {
 		err := l.transport.Close()
 		if err != nil {
 			l.logger.Warn("closing the transport failed", slog.Any("error", err))
@@ -266,25 +267,19 @@ func (l *link) endReading(cause error) bool {
 // this call released it. It does not wait: messages already accepted are still
 // delivered, and wait observes that finishing.
 func (l *link) close() error {
-	if !l.endReading(nil) {
+	if !l.terminate(nil) {
 		return nil
 	}
 	<-l.life.released
 	return l.life.releaseErr
 }
 
-// over is closed once delivery has finished.
-func (l *link) over() <-chan struct{} { return l.life.delivered }
+// done is closed once delivery has finished.
+func (l *link) done() <-chan struct{} { return l.life.delivered }
 
 // send registers and writes a call. It is separate from await because some calls
 // settle connection-owned state after their caller stops waiting.
-func (l *link) send(
-	ctx context.Context,
-	method string,
-	params any,
-	accept func(*jsonrpc.Response) error,
-	abandon func(),
-) (outboundCall, error) {
+func (l *link) send(ctx context.Context, method string, params any, observer callObserver) (outboundCall, error) {
 	if err := ctx.Err(); err != nil {
 		return outboundCall{}, err
 	}
@@ -292,7 +287,7 @@ func (l *link) send(
 	if err != nil {
 		return outboundCall{}, err
 	}
-	call, err := l.calls.begin(accept, abandon)
+	call, err := l.calls.begin(observer)
 	if errors.Is(err, ErrConnectionClosed) {
 		return call, l.life.failure()
 	}
@@ -307,8 +302,9 @@ func (l *link) send(
 	return call, nil
 }
 
-// A nil params argument omits the member. Other JSON values, including null
-// stored in extension metadata, have their own wire representation.
+// encodeParams encodes a params member, which a nil argument omits. Other JSON
+// values, including null stored in extension metadata, have their own wire
+// representation.
 func encodeParams(params any) (json.RawMessage, error) {
 	if params == nil {
 		return nil, nil
@@ -328,7 +324,7 @@ func encodePayload(value any) (json.RawMessage, error) {
 }
 
 func (l *link) call(ctx context.Context, method string, params, result any) error {
-	call, err := l.send(ctx, method, params, nil, nil)
+	call, err := l.send(ctx, method, params, callObserver{})
 	if err != nil {
 		return err
 	}
@@ -357,8 +353,8 @@ func awaitFor[Response any](ctx context.Context, l *link, call outboundCall) (*R
 
 // callObserved sends a call whose response settles connection-owned state in
 // response order, even after its caller stops waiting.
-func (l *link) callObserved(ctx context.Context, method string, params any, publish func(*jsonrpc.Response) error) error {
-	call, err := l.send(ctx, method, params, publish, nil)
+func (l *link) callObserved(ctx context.Context, method string, params any, accept func(*jsonrpc.Response) error) error {
+	call, err := l.send(ctx, method, params, callObserver{accept: accept})
 	if err != nil {
 		return err
 	}
@@ -429,7 +425,7 @@ func (l *link) writeFailure(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil && err == ctxErr { //nolint:errorlint // exact identity is the no-commit signal.
 		return err
 	}
-	l.endReading(err)
+	l.terminate(err)
 	return err
 }
 
@@ -449,7 +445,7 @@ func (l *link) writeResponse(call *inboundRequest, claim requestClaim, result an
 	ctx, cancel := l.life.detached()
 	defer cancel()
 	if err := call.awaitSending(ctx); err != nil {
-		l.endReading(fmt.Errorf("acp: awaiting request-scoped writes before responding: %w", err))
+		l.terminate(fmt.Errorf("acp: awaiting request-scoped writes before responding: %w", err))
 		return nil
 	}
 	encoded, err := l.encodeResult(call.Method, result, handlerErr)
@@ -494,7 +490,7 @@ func (l *link) writeErrorResponse(ctx context.Context, id jsonrpc.ID, failure *E
 		l.logger.Error("encoding an error response failed", slog.Any("error", err))
 		encoded, err = encodePayload(newError(ErrorCodeInternalError, "response error could not be encoded"))
 		if err != nil {
-			l.endReading(err)
+			l.terminate(err)
 			return
 		}
 	}
@@ -504,7 +500,7 @@ func (l *link) writeErrorResponse(ctx context.Context, id jsonrpc.ID, failure *E
 func (l *link) write(ctx context.Context, response *jsonrpc.Response) bool {
 	if err := l.transport.Write(ctx, response); err != nil {
 		l.logger.Error("writing a response failed", slog.String("id", response.ID.String()), slog.Any("error", err))
-		l.endReading(err)
+		l.terminate(err)
 		return false
 	}
 	return true

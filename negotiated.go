@@ -34,8 +34,8 @@ type negotiation struct {
 	openOnce sync.Once
 }
 
-// Both peers own the identity they advertise. Construction takes the only copy
-// needed to encode it on any number of connections.
+// handshakeIdentity copies the identity a peer advertises, once, at construction:
+// the caller keeps its configuration and every connection encodes the copy.
 func handshakeIdentity(info *Implementation, meta Meta) (Opt[Implementation], Opt[Meta]) {
 	var configuredInfo Opt[Implementation]
 	if info != nil {
