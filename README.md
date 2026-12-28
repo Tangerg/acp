@@ -67,7 +67,7 @@ Create a session and run one turn:
 ```go
 session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{
 	Cwd:        "/work",
-	McpServers: []acp.McpServer{},
+	MCPServers: []acp.MCPServer{},
 })
 if err != nil {
 	return err
@@ -284,7 +284,7 @@ The module is pre-1.0, so its Go API may change. Its protocol target is fixed:
 | --- | --- |
 | Protocol version | 1 |
 | Schema release | [Pinned stable release](./schema/provenance.json) |
-| Module version | `v0.7.0` |
+| Module version | `v0.8.0` |
 | Minimum Go version | Declared in [go.mod](./go.mod) |
 
 The [published
