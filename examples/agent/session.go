@@ -76,7 +76,7 @@ func (s *sessions) prompt(ctx context.Context, session *acp.AgentSession, reques
 }
 
 func (s *noteSession) prompt(ctx context.Context, session *acp.AgentSession, request *acp.PromptRequest) (*acp.PromptResponse, error) {
-	capabilities := session.Conn().Negotiated().ClientCapabilities.Fs
+	capabilities := session.Conn().Negotiated().ClientCapabilities.FS
 	if !capabilities.ReadTextFile || !capabilities.WriteTextFile {
 		if err := say(ctx, session, "Appending a note requires both file read and write access."); err != nil {
 			return nil, err

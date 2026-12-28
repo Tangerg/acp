@@ -124,8 +124,8 @@ func (c *ClientConfig) methods() map[string]*methodBinding[*ClientConn] {
 		methodElicitationCreate:        admitted(serveElicitation(elicitation), (*ClientConn).registerElicitation),
 		methodSessionUpdate:            notified(c.SessionUpdate),
 		methodSessionRequestPermission: admitted(servePermission(c.RequestPermission), (*ClientConn).registerPermission),
-		methodFsReadTextFile:           handled(c.ReadTextFile),
-		methodFsWriteTextFile:          handled(c.WriteTextFile),
+		methodFSReadTextFile:           handled(c.ReadTextFile),
+		methodFSWriteTextFile:          handled(c.WriteTextFile),
 	}
 	if terminal := c.Terminal; terminal != nil {
 		methods[methodTerminalCreate] = handled(terminal.Create)

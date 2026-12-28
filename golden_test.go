@@ -14,7 +14,7 @@ func TestNullArrayItemsFollowTheSchemasRecoveryPolicy(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"sessionId":"s","command":"tool","args":["a",null,"b"]}`), &terminal); err == nil {
 		t.Fatal("operational arguments must reject malformed items rather than change the command")
 	}
-	var server acp.McpServerStdio
+	var server acp.MCPServerStdio
 	if err := json.Unmarshal([]byte(`{"name":"tool","command":"tool","args":[null],"env":[]}`), &server); err == nil {
 		t.Fatal("a strict argument array accepted null as an empty string")
 	}

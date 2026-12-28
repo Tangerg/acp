@@ -97,10 +97,10 @@ var gates = map[string]methodCapability{
 	methodSessionClose: agentLeaf("sessionCapabilities.close",
 		objectField(func(c *AgentCapabilities) *Opt[SessionCloseCapabilities] { return &c.SessionCapabilities.Close })),
 
-	methodFsReadTextFile: clientLeaf("fs.readTextFile",
-		boolField(func(c *ClientCapabilities) *bool { return &c.Fs.ReadTextFile })),
-	methodFsWriteTextFile: clientLeaf("fs.writeTextFile",
-		boolField(func(c *ClientCapabilities) *bool { return &c.Fs.WriteTextFile })),
+	methodFSReadTextFile: clientLeaf("fs.readTextFile",
+		boolField(func(c *ClientCapabilities) *bool { return &c.FS.ReadTextFile })),
+	methodFSWriteTextFile: clientLeaf("fs.writeTextFile",
+		boolField(func(c *ClientCapabilities) *bool { return &c.FS.WriteTextFile })),
 	// One boolean for all five terminal methods, which is why the handler group
 	// is all five or none.
 	methodTerminalCreate:      terminalCapability,

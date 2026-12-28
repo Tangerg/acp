@@ -56,12 +56,12 @@ var (
 	mcpHTTP = parameterCapability{
 		value:      `an "http" MCP server`,
 		capability: "agentCapabilities.mcpCapabilities.http",
-		advertised: func(n *Negotiated) bool { return n.AgentCapabilities.McpCapabilities.HTTP },
+		advertised: func(n *Negotiated) bool { return n.AgentCapabilities.MCPCapabilities.HTTP },
 	}
-	mcpSse = parameterCapability{
+	mcpSSE = parameterCapability{
 		value:      `an "sse" MCP server`,
 		capability: "agentCapabilities.mcpCapabilities.sse",
-		advertised: func(n *Negotiated) bool { return n.AgentCapabilities.McpCapabilities.Sse },
+		advertised: func(n *Negotiated) bool { return n.AgentCapabilities.MCPCapabilities.SSE },
 	}
 	additionalDirectories = parameterCapability{
 		value:      "additionalDirectories",
@@ -150,7 +150,7 @@ func checkPromptContent(blocks []ContentBlock, agreed *Negotiated) error {
 // checkSessionSetup is what session/new, session/load and session/resume all
 // carry: a workspace, MCP servers and a system prompt, each constrained by what
 // the agent advertised and by the absolute-path rule.
-func checkSessionSetup(agreed *Negotiated, cwd string, directories []string, servers []McpServer, prompt Opt[SystemPrompt]) error {
+func checkSessionSetup(agreed *Negotiated, cwd string, directories []string, servers []MCPServer, prompt Opt[SystemPrompt]) error {
 	if err := absolutePath("cwd", cwd); err != nil {
 		return err
 	}
@@ -165,15 +165,15 @@ func checkSessionSetup(agreed *Negotiated, cwd string, directories []string, ser
 	for i, server := range servers {
 		// A transport with no arm here is one the schema does not gate.
 		switch server := server.(type) {
-		case *McpServerHTTP:
+		case *MCPServerHTTP:
 			if err := mcpHTTP.check(agreed); err != nil {
 				return err
 			}
-		case *McpServerSse:
-			if err := mcpSse.check(agreed); err != nil {
+		case *MCPServerSSE:
+			if err := mcpSSE.check(agreed); err != nil {
 				return err
 			}
-		case *McpServerStdio:
+		case *MCPServerStdio:
 			if server != nil {
 				if err := absolutePath(fmt.Sprintf("mcpServers[%d].command", i), server.Command); err != nil {
 					return err
@@ -239,15 +239,15 @@ func checkToolCallPaths(content []ToolCallContent, locations []ToolCallLocation)
 }
 
 func (x *NewSessionRequest) checkOutbound(agreed *Negotiated) error {
-	return checkSessionSetup(agreed, x.Cwd, x.AdditionalDirectories, x.McpServers, x.SystemPrompt)
+	return checkSessionSetup(agreed, x.Cwd, x.AdditionalDirectories, x.MCPServers, x.SystemPrompt)
 }
 
 func (x *LoadSessionRequest) checkOutbound(agreed *Negotiated) error {
-	return checkSessionSetup(agreed, x.Cwd, x.AdditionalDirectories, x.McpServers, x.SystemPrompt)
+	return checkSessionSetup(agreed, x.Cwd, x.AdditionalDirectories, x.MCPServers, x.SystemPrompt)
 }
 
 func (x *ResumeSessionRequest) checkOutbound(agreed *Negotiated) error {
-	return checkSessionSetup(agreed, x.Cwd, x.AdditionalDirectories, x.McpServers, x.SystemPrompt)
+	return checkSessionSetup(agreed, x.Cwd, x.AdditionalDirectories, x.MCPServers, x.SystemPrompt)
 }
 
 func (x *ListSessionsRequest) checkOutbound(*Negotiated) error {

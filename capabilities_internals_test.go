@@ -225,7 +225,7 @@ func TestEveryCapabilityIsRead(t *testing.T) {
 		}
 	}
 	for _, capability := range []parameterCapability{
-		promptImage, promptAudio, promptResource, mcpHTTP, mcpSse, additionalDirectories, systemPrompt,
+		promptImage, promptAudio, promptResource, mcpHTTP, mcpSSE, additionalDirectories, systemPrompt,
 		systemPromptOverride, booleanConfigOptions, noticeUpdates, compactionUpdates, planUpdates,
 		subagentUpdates, elicitationForm.parameterCapability, elicitationURL.parameterCapability,
 	} {

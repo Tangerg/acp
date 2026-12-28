@@ -203,7 +203,7 @@ func TestParametersTheAgentNeverAdvertisedAreRefused(t *testing.T) {
 	_, err := promptAndWait(ctx, session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{
 			&acp.TextContent{Text: "look at this"},
-			&acp.ImageContent{Data: "iVBORw0KGgo=", MimeType: "image/png"},
+			&acp.ImageContent{Data: "iVBORw0KGgo=", MIMEType: "image/png"},
 		},
 	})
 	if err == nil {
@@ -219,7 +219,7 @@ func TestParametersTheAgentNeverAdvertisedAreRefused(t *testing.T) {
 	conn := session.Conn()
 	_, _, err = conn.NewSession(ctx, &acp.NewSessionRequest{
 		Cwd:        "/w",
-		McpServers: []acp.McpServer{&acp.McpServerHTTP{Name: "docs", URL: "https://example.com"}},
+		MCPServers: []acp.MCPServer{&acp.MCPServerHTTP{Name: "docs", URL: "https://example.com"}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "agentCapabilities.mcpCapabilities.http") {
 		t.Errorf("an http MCP server was not refused by name: %v", err)
@@ -257,7 +257,7 @@ func TestPromptContentTheAgentAdvertisedIsSent(t *testing.T) {
 	if _, err := promptAndWait(context.Background(), session, &acp.PromptParams{
 		Prompt: []acp.ContentBlock{
 			&acp.TextContent{Text: "look at this"},
-			&acp.ImageContent{Data: "iVBORw0KGgo=", MimeType: "image/png"},
+			&acp.ImageContent{Data: "iVBORw0KGgo=", MIMEType: "image/png"},
 		},
 	}); err != nil {
 		t.Fatalf("Prompt with advertised image content: %v", err)

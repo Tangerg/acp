@@ -34,21 +34,21 @@ func TestSessionSetupRejectsRelativeMCPExecutables(t *testing.T) {
 	}
 	conn := connectPeers(t, testClient(t), agent)
 	for _, command := range []string{"./server", "/opt/bin/server"} {
-		servers := []acp.McpServer{&acp.McpServerStdio{Name: "server", Command: command}}
+		servers := []acp.MCPServer{&acp.MCPServerStdio{Name: "server", Command: command}}
 		operations := []struct {
 			name string
 			call func() error
 		}{
 			{"new", func() error {
-				_, _, err := conn.NewSession(t.Context(), &acp.NewSessionRequest{Cwd: "/workspace", McpServers: servers})
+				_, _, err := conn.NewSession(t.Context(), &acp.NewSessionRequest{Cwd: "/workspace", MCPServers: servers})
 				return err
 			}},
 			{"load", func() error {
-				_, _, err := conn.LoadSession(t.Context(), &acp.LoadSessionRequest{SessionID: "session", Cwd: "/workspace", McpServers: servers})
+				_, _, err := conn.LoadSession(t.Context(), &acp.LoadSessionRequest{SessionID: "session", Cwd: "/workspace", MCPServers: servers})
 				return err
 			}},
 			{"resume", func() error {
-				_, _, err := conn.ResumeSession(t.Context(), &acp.ResumeSessionRequest{SessionID: "session", Cwd: "/workspace", McpServers: servers})
+				_, _, err := conn.ResumeSession(t.Context(), &acp.ResumeSessionRequest{SessionID: "session", Cwd: "/workspace", MCPServers: servers})
 				return err
 			}},
 		}

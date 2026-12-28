@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"unicode"
 )
 
 // generatedHeader is the first line of every file this command writes. Go's
@@ -133,9 +134,15 @@ func comment(indent string, lines []string) string {
 	return out.String()
 }
 
-// article is the indefinite article English puts before word.
+// article is the indefinite article English puts before word. An initialism is read
+// letter by letter, so it is the name of its first letter that decides.
 func article(word string, capital bool) string {
-	an := strings.ContainsRune("AEIOUaeiou", []rune(word)[0])
+	runes := []rune(word)
+	vowels := "AEIOUaeiou"
+	if len(runes) > 1 && unicode.IsUpper(runes[0]) && unicode.IsUpper(runes[1]) {
+		vowels = "AEFHILMNORSX"
+	}
+	an := strings.ContainsRune(vowels, runes[0])
 	switch {
 	case an && capital:
 		return "An"

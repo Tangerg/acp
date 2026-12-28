@@ -14,8 +14,8 @@ const (
 	methodAuthenticate             = "authenticate"
 	methodElicitationComplete      = "elicitation/complete"
 	methodElicitationCreate        = "elicitation/create"
-	methodFsReadTextFile           = "fs/read_text_file"
-	methodFsWriteTextFile          = "fs/write_text_file"
+	methodFSReadTextFile           = "fs/read_text_file"
+	methodFSWriteTextFile          = "fs/write_text_file"
 	methodInitialize               = "initialize"
 	methodLogout                   = "logout"
 	methodSessionCancel            = "session/cancel"
@@ -73,8 +73,8 @@ var standardMethods = map[string]methodDescriptor{
 	methodAuthenticate:             {side: sideAgent, shape: shapeRequest},
 	methodElicitationComplete:      {side: sideClient, shape: shapeNotification},
 	methodElicitationCreate:        {side: sideClient, shape: shapeRequest},
-	methodFsReadTextFile:           {side: sideClient, shape: shapeRequest, requiresSessionID: true},
-	methodFsWriteTextFile:          {side: sideClient, shape: shapeRequest, requiresSessionID: true},
+	methodFSReadTextFile:           {side: sideClient, shape: shapeRequest, requiresSessionID: true},
+	methodFSWriteTextFile:          {side: sideClient, shape: shapeRequest, requiresSessionID: true},
 	methodInitialize:               {side: sideAgent, shape: shapeRequest},
 	methodLogout:                   {side: sideAgent, shape: shapeRequest},
 	methodSessionCancel:            {side: sideAgent, shape: shapeNotification, requiresSessionID: true},

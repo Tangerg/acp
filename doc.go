@@ -22,7 +22,7 @@
 //
 //	session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{
 //		Cwd:        "/work",
-//		McpServers: []acp.McpServer{},
+//		MCPServers: []acp.MCPServer{},
 //	})
 //	turn, err := session.Prompt(ctx, &acp.PromptParams{
 //		Prompt: []acp.ContentBlock{&acp.TextContent{Text: "add a test for the parser"}},

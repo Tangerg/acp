@@ -152,7 +152,7 @@ func TestOperationalFieldsRejectMalformedValues(t *testing.T) {
 }
 
 func TestOperationalNullDefaultsPreservePresence(t *testing.T) {
-	var server McpServerStdio
+	var server MCPServerStdio
 	if err := json.Unmarshal([]byte(`{"name":"m","command":"/tool","args":null,"env":null}`), &server); err != nil {
 		t.Fatal(err)
 	}
@@ -220,11 +220,11 @@ func TestMixedUnionsTryEverySchemaAlternative(t *testing.T) {
 		}
 	})
 	t.Run("MCP server", func(t *testing.T) {
-		value, err := unmarshalMcpServer([]byte(`{"type":"http","name":"mcp","command":"/tool","args":[],"env":[]}`))
+		value, err := unmarshalMCPServer([]byte(`{"type":"http","name":"mcp","command":"/tool","args":[],"env":[]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := value.(*McpServerStdio); !ok {
+		if _, ok := value.(*MCPServerStdio); !ok {
 			t.Fatalf("decoded %T, want the matching untagged stdio arm", value)
 		}
 	})

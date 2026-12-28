@@ -123,11 +123,11 @@ LoadSessionResponse
 LogoutCapabilities
 LogoutRequest
 LogoutResponse
-McpCapabilities
-McpServer
-McpServerHTTP
-McpServerSse
-McpServerStdio
+MCPCapabilities
+MCPServer
+MCPServerHTTP
+MCPServerSSE
+MCPServerStdio
 MessageID
 MultiSelectItems
 MultiSelectItemsOther

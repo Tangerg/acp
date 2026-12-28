@@ -89,7 +89,7 @@ type AgentCapabilities struct {
 	PromptCapabilities PromptCapabilities
 
 	// MCP capabilities supported by the agent.
-	McpCapabilities McpCapabilities
+	MCPCapabilities MCPCapabilities
 
 	// Session lifecycle and prompt capabilities advertised by the agent.
 	SessionCapabilities SessionCapabilities
@@ -131,13 +131,13 @@ func (x *AgentCapabilities) UnmarshalJSON(data []byte) error {
 	}
 
 	if raw, ok := object["mcpCapabilities"]; ok {
-		value, err := wire.UnmarshalValue[McpCapabilities](raw)
+		value, err := wire.UnmarshalValue[MCPCapabilities](raw)
 		if err != nil {
-			value = McpCapabilities{HTTP: false, Sse: false}
+			value = MCPCapabilities{HTTP: false, SSE: false}
 		}
-		x.McpCapabilities = value
+		x.MCPCapabilities = value
 	} else {
-		x.McpCapabilities = McpCapabilities{HTTP: false, Sse: false}
+		x.MCPCapabilities = MCPCapabilities{HTTP: false, SSE: false}
 	}
 
 	if raw, ok := object["sessionCapabilities"]; ok {
@@ -178,7 +178,7 @@ func (x AgentCapabilities) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.Set("loadSession", x.LoadSession)
 	writer.Set("promptCapabilities", x.PromptCapabilities)
-	writer.Set("mcpCapabilities", x.McpCapabilities)
+	writer.Set("mcpCapabilities", x.MCPCapabilities)
 	writer.Set("sessionCapabilities", x.SessionCapabilities)
 	writer.Set("auth", x.Auth)
 	writer.SetOptional("_meta", x.Meta)
@@ -308,7 +308,7 @@ type AudioContent struct {
 	Data string
 
 	// MIME type describing the encoded media payload.
-	MimeType string
+	MIMEType string
 
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -351,7 +351,7 @@ func (x *AudioContent) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return wire.At("mimeType", err)
 		}
-		x.MimeType = value
+		x.MIMEType = value
 	} else {
 		return wire.At("mimeType", wire.ErrRequired)
 	}
@@ -374,7 +374,7 @@ func (x AudioContent) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.SetOptional("annotations", x.Annotations)
 	writer.Set("data", x.Data)
-	writer.Set("mimeType", x.MimeType)
+	writer.Set("mimeType", x.MIMEType)
 	writer.SetOptional("_meta", x.Meta)
 
 	return writer.Bytes()
@@ -1016,7 +1016,7 @@ type BlobResourceContents struct {
 	Blob string
 
 	// MIME type describing the encoded media payload.
-	MimeType Opt[string]
+	MIMEType Opt[string]
 
 	// URI associated with this resource or media payload.
 	URI string
@@ -1048,11 +1048,11 @@ func (x *BlobResourceContents) UnmarshalJSON(data []byte) error {
 
 	if raw, ok := object["mimeType"]; ok {
 		if wire.IsNull(raw) {
-			x.MimeType = OptNull[string]()
+			x.MIMEType = OptNull[string]()
 		} else {
 			value, err := wire.UnmarshalValue[string](raw)
 			if err == nil {
-				x.MimeType = OptValue(value)
+				x.MIMEType = OptValue(value)
 			}
 		}
 	}
@@ -1084,7 +1084,7 @@ func (x *BlobResourceContents) UnmarshalJSON(data []byte) error {
 func (x BlobResourceContents) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.Set("blob", x.Blob)
-	writer.SetOptional("mimeType", x.MimeType)
+	writer.SetOptional("mimeType", x.MIMEType)
 	writer.Set("uri", x.URI)
 	writer.SetOptional("_meta", x.Meta)
 
@@ -1311,7 +1311,7 @@ func (x *CancelParams) bind(sessionID SessionID) *CancelNotification {
 type ClientCapabilities struct {
 	// File system capabilities supported by the client.
 	// Determines which file operations the agent can request.
-	Fs FileSystemCapabilities
+	FS FileSystemCapabilities
 
 	// Whether the Client support all `terminal/*` methods.
 	Terminal bool
@@ -1370,9 +1370,9 @@ func (x *ClientCapabilities) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			value = FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}
 		}
-		x.Fs = value
+		x.FS = value
 	} else {
-		x.Fs = FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}
+		x.FS = FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}
 	}
 
 	if raw, ok := object["terminal"]; ok {
@@ -1453,7 +1453,7 @@ func (x *ClientCapabilities) UnmarshalJSON(data []byte) error {
 
 func (x ClientCapabilities) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
-	writer.Set("fs", x.Fs)
+	writer.Set("fs", x.FS)
 	writer.Set("terminal", x.Terminal)
 	writer.SetOptional("session", x.Session)
 	writer.SetOptional("subagents", x.Subagents)
@@ -5375,7 +5375,7 @@ type ImageContent struct {
 	Data string
 
 	// MIME type describing the encoded media payload.
-	MimeType string
+	MIMEType string
 
 	// URI associated with this resource or media payload.
 	URI Opt[string]
@@ -5421,7 +5421,7 @@ func (x *ImageContent) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return wire.At("mimeType", err)
 		}
-		x.MimeType = value
+		x.MIMEType = value
 	} else {
 		return wire.At("mimeType", wire.ErrRequired)
 	}
@@ -5455,7 +5455,7 @@ func (x ImageContent) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.SetOptional("annotations", x.Annotations)
 	writer.Set("data", x.Data)
-	writer.Set("mimeType", x.MimeType)
+	writer.Set("mimeType", x.MIMEType)
 	writer.SetOptional("uri", x.URI)
 	writer.SetOptional("_meta", x.Meta)
 
@@ -5595,11 +5595,11 @@ func (x *InitializeRequest) UnmarshalJSON(data []byte) error {
 	if raw, ok := object["clientCapabilities"]; ok {
 		value, err := wire.UnmarshalValue[ClientCapabilities](raw)
 		if err != nil {
-			value = ClientCapabilities{Fs: FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}, Terminal: false, Auth: AuthCapabilities{Terminal: false}}
+			value = ClientCapabilities{FS: FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}, Terminal: false, Auth: AuthCapabilities{Terminal: false}}
 		}
 		x.ClientCapabilities = value
 	} else {
-		x.ClientCapabilities = ClientCapabilities{Fs: FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}, Terminal: false, Auth: AuthCapabilities{Terminal: false}}
+		x.ClientCapabilities = ClientCapabilities{FS: FileSystemCapabilities{ReadTextFile: false, WriteTextFile: false}, Terminal: false, Auth: AuthCapabilities{Terminal: false}}
 	}
 
 	if raw, ok := object["clientInfo"]; ok {
@@ -5688,11 +5688,11 @@ func (x *InitializeResponse) UnmarshalJSON(data []byte) error {
 	if raw, ok := object["agentCapabilities"]; ok {
 		value, err := wire.UnmarshalValue[AgentCapabilities](raw)
 		if err != nil {
-			value = AgentCapabilities{LoadSession: false, PromptCapabilities: PromptCapabilities{Image: false, Audio: false, EmbeddedContext: false}, McpCapabilities: McpCapabilities{HTTP: false, Sse: false}, SessionCapabilities: SessionCapabilities{}, Auth: AgentAuthCapabilities{}}
+			value = AgentCapabilities{LoadSession: false, PromptCapabilities: PromptCapabilities{Image: false, Audio: false, EmbeddedContext: false}, MCPCapabilities: MCPCapabilities{HTTP: false, SSE: false}, SessionCapabilities: SessionCapabilities{}, Auth: AgentAuthCapabilities{}}
 		}
 		x.AgentCapabilities = value
 	} else {
-		x.AgentCapabilities = AgentCapabilities{LoadSession: false, PromptCapabilities: PromptCapabilities{Image: false, Audio: false, EmbeddedContext: false}, McpCapabilities: McpCapabilities{HTTP: false, Sse: false}, SessionCapabilities: SessionCapabilities{}, Auth: AgentAuthCapabilities{}}
+		x.AgentCapabilities = AgentCapabilities{LoadSession: false, PromptCapabilities: PromptCapabilities{Image: false, Audio: false, EmbeddedContext: false}, MCPCapabilities: MCPCapabilities{HTTP: false, SSE: false}, SessionCapabilities: SessionCapabilities{}, Auth: AgentAuthCapabilities{}}
 	}
 
 	if raw, ok := object["authMethods"]; ok {
@@ -6158,7 +6158,7 @@ func (x ListSessionsResponse) MarshalJSON() ([]byte, error) {
 // See protocol docs: [Loading Sessions](https://agentclientprotocol.com/protocol/v1/session-setup#loading-sessions).
 type LoadSessionRequest struct {
 	// List of MCP servers to connect to for this session.
-	McpServers []McpServer
+	MCPServers []MCPServer
 
 	// The working directory for this session. Must be an absolute path.
 	Cwd string
@@ -6200,13 +6200,13 @@ func (x *LoadSessionRequest) UnmarshalJSON(data []byte) error {
 
 	if raw, ok := object["mcpServers"]; ok {
 		if wire.IsNull(raw) {
-			x.McpServers = []McpServer{}
+			x.MCPServers = []MCPServer{}
 		} else {
-			value, err := wire.UnmarshalSliceFunc(raw, unmarshalMcpServer)
+			value, err := wire.UnmarshalSliceFunc(raw, unmarshalMCPServer)
 			if err != nil {
 				return wire.At("mcpServers", err)
 			}
-			x.McpServers = value
+			x.MCPServers = value
 		}
 	} else {
 		return wire.At("mcpServers", wire.ErrRequired)
@@ -6273,7 +6273,7 @@ func (x *LoadSessionRequest) UnmarshalJSON(data []byte) error {
 func (x LoadSessionRequest) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	{
-		raw, err := wire.MarshalSliceFunc(x.McpServers, marshalMcpServer)
+		raw, err := wire.MarshalSliceFunc(x.MCPServers, marshalMCPServer)
 		if err != nil {
 			return nil, wire.At("mcpServers", err)
 		}
@@ -6490,13 +6490,13 @@ func (x LogoutResponse) MarshalJSON() ([]byte, error) {
 	return writer.Bytes()
 }
 
-// McpCapabilities — MCP capabilities supported by the agent.
-type McpCapabilities struct {
+// MCPCapabilities — MCP capabilities supported by the agent.
+type MCPCapabilities struct {
 	// Agent supports `http` MCP servers.
 	HTTP bool
 
 	// Agent supports `sse` MCP servers.
-	Sse bool
+	SSE bool
 
 	// The _meta property is reserved by ACP to allow clients and agents to attach additional
 	// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -6506,12 +6506,12 @@ type McpCapabilities struct {
 	Meta Opt[Meta]
 }
 
-func (x *McpCapabilities) UnmarshalJSON(data []byte) error {
+func (x *MCPCapabilities) UnmarshalJSON(data []byte) error {
 	object, objectErr := wire.DecodeObject(data)
 	if objectErr != nil {
 		return objectErr
 	}
-	*x = McpCapabilities{}
+	*x = MCPCapabilities{}
 
 	if raw, ok := object["http"]; ok {
 		value, err := wire.UnmarshalValue[bool](raw)
@@ -6526,7 +6526,7 @@ func (x *McpCapabilities) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			value = false
 		}
-		x.Sse = value
+		x.SSE = value
 	}
 
 	if raw, ok := object["_meta"]; ok {
@@ -6543,16 +6543,16 @@ func (x *McpCapabilities) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x McpCapabilities) MarshalJSON() ([]byte, error) {
+func (x MCPCapabilities) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.Set("http", x.HTTP)
-	writer.Set("sse", x.Sse)
+	writer.Set("sse", x.SSE)
 	writer.SetOptional("_meta", x.Meta)
 
 	return writer.Bytes()
 }
 
-// A McpServer is one of [*McpServerHTTP], [*McpServerSse] or [*McpServerStdio].
+// An MCPServer is one of [*MCPServerHTTP], [*MCPServerSSE] or [*MCPServerStdio].
 //
 // Configuration for connecting to an MCP (Model Context Protocol) server.
 //
@@ -6563,47 +6563,47 @@ func (x McpCapabilities) MarshalJSON() ([]byte, error) {
 //
 // The union is closed: the schema defines these arms and no others, so a value
 // matching none of them is a decode error.
-type McpServer interface {
-	isMcpServer()
+type MCPServer interface {
+	isMCPServer()
 }
 
-func (*McpServerHTTP) isMcpServer()  {}
-func (*McpServerSse) isMcpServer()   {}
-func (*McpServerStdio) isMcpServer() {}
+func (*MCPServerHTTP) isMCPServer()  {}
+func (*MCPServerSSE) isMCPServer()   {}
+func (*MCPServerStdio) isMCPServer() {}
 
-// The type values of McpServer's arms.
+// The type values of MCPServer's arms.
 const (
 	mcpServerHTTPTag = "http"
-	mcpServerSseTag  = "sse"
+	mcpServerSSETag  = "sse"
 )
 
-// marshalMcpServer writes the arm together with the discriminant the union owns.
-func marshalMcpServer(value McpServer) ([]byte, error) {
+// marshalMCPServer writes the arm together with the discriminant the union owns.
+func marshalMCPServer(value MCPServer) ([]byte, error) {
 	switch value := value.(type) {
-	case *McpServerHTTP:
+	case *MCPServerHTTP:
 		if value == nil {
-			return nil, errors.New("the *McpServerHTTP arm of McpServer is nil")
+			return nil, errors.New("the *MCPServerHTTP arm of MCPServer is nil")
 		}
 		return wire.TagObject("type", mcpServerHTTPTag, value)
-	case *McpServerSse:
+	case *MCPServerSSE:
 		if value == nil {
-			return nil, errors.New("the *McpServerSse arm of McpServer is nil")
+			return nil, errors.New("the *MCPServerSSE arm of MCPServer is nil")
 		}
-		return wire.TagObject("type", mcpServerSseTag, value)
-	case *McpServerStdio:
+		return wire.TagObject("type", mcpServerSSETag, value)
+	case *MCPServerStdio:
 		if value == nil {
-			return nil, errors.New("the *McpServerStdio arm of McpServer is nil")
+			return nil, errors.New("the *MCPServerStdio arm of MCPServer is nil")
 		}
 		return json.Marshal(value)
 	case nil:
-		return nil, errors.New("a required McpServer is not set")
+		return nil, errors.New("a required MCPServer is not set")
 	default:
-		return nil, fmt.Errorf("%T is not an arm of McpServer", value)
+		return nil, fmt.Errorf("%T is not an arm of MCPServer", value)
 	}
 }
 
-// unmarshalMcpServer selects the arm the value belongs to.
-func unmarshalMcpServer(data json.RawMessage) (McpServer, error) {
+// unmarshalMCPServer selects the arm the value belongs to.
+func unmarshalMCPServer(data json.RawMessage) (MCPServer, error) {
 	object, objectErr := wire.DecodeObject(data)
 	if objectErr != nil {
 		return nil, objectErr
@@ -6611,26 +6611,26 @@ func unmarshalMcpServer(data json.RawMessage) (McpServer, error) {
 	tag, hasTag := wire.Tag(object, "type")
 
 	if hasTag && tag == mcpServerHTTPTag {
-		if value, err := wire.UnmarshalValue[McpServerHTTP](data); err == nil {
+		if value, err := wire.UnmarshalValue[MCPServerHTTP](data); err == nil {
 			return &value, nil
 		}
 	}
 
-	if hasTag && tag == mcpServerSseTag {
-		if value, err := wire.UnmarshalValue[McpServerSse](data); err == nil {
+	if hasTag && tag == mcpServerSSETag {
+		if value, err := wire.UnmarshalValue[MCPServerSSE](data); err == nil {
 			return &value, nil
 		}
 	}
 
-	if value, err := wire.UnmarshalValue[McpServerStdio](data); err == nil {
+	if value, err := wire.UnmarshalValue[MCPServerStdio](data); err == nil {
 		return &value, nil
 	}
 
-	return nil, errors.New("no McpServer arm matches this value")
+	return nil, errors.New("no MCPServer arm matches this value")
 }
 
-// McpServerHTTP — HTTP transport configuration for MCP.
-type McpServerHTTP struct {
+// MCPServerHTTP — HTTP transport configuration for MCP.
+type MCPServerHTTP struct {
 	// Human-readable name identifying this MCP server.
 	Name string
 
@@ -6648,12 +6648,12 @@ type McpServerHTTP struct {
 	Meta Opt[Meta]
 }
 
-func (x *McpServerHTTP) UnmarshalJSON(data []byte) error {
+func (x *MCPServerHTTP) UnmarshalJSON(data []byte) error {
 	object, objectErr := wire.DecodeObject(data)
 	if objectErr != nil {
 		return objectErr
 	}
-	*x = McpServerHTTP{}
+	*x = MCPServerHTTP{}
 
 	if raw, ok := object["name"]; ok {
 		value, err := wire.UnmarshalValue[string](raw)
@@ -6703,7 +6703,7 @@ func (x *McpServerHTTP) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x McpServerHTTP) MarshalJSON() ([]byte, error) {
+func (x MCPServerHTTP) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.Set("name", x.Name)
 	writer.Set("url", x.URL)
@@ -6719,8 +6719,8 @@ func (x McpServerHTTP) MarshalJSON() ([]byte, error) {
 	return writer.Bytes()
 }
 
-// McpServerSse — SSE transport configuration for MCP.
-type McpServerSse struct {
+// MCPServerSSE — SSE transport configuration for MCP.
+type MCPServerSSE struct {
 	// Human-readable name identifying this MCP server.
 	Name string
 
@@ -6738,12 +6738,12 @@ type McpServerSse struct {
 	Meta Opt[Meta]
 }
 
-func (x *McpServerSse) UnmarshalJSON(data []byte) error {
+func (x *MCPServerSSE) UnmarshalJSON(data []byte) error {
 	object, objectErr := wire.DecodeObject(data)
 	if objectErr != nil {
 		return objectErr
 	}
-	*x = McpServerSse{}
+	*x = MCPServerSSE{}
 
 	if raw, ok := object["name"]; ok {
 		value, err := wire.UnmarshalValue[string](raw)
@@ -6793,7 +6793,7 @@ func (x *McpServerSse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x McpServerSse) MarshalJSON() ([]byte, error) {
+func (x MCPServerSSE) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.Set("name", x.Name)
 	writer.Set("url", x.URL)
@@ -6809,8 +6809,8 @@ func (x McpServerSse) MarshalJSON() ([]byte, error) {
 	return writer.Bytes()
 }
 
-// McpServerStdio — Stdio transport configuration for MCP.
-type McpServerStdio struct {
+// MCPServerStdio — Stdio transport configuration for MCP.
+type MCPServerStdio struct {
 	// Human-readable name identifying this MCP server.
 	Name string
 
@@ -6831,12 +6831,12 @@ type McpServerStdio struct {
 	Meta Opt[Meta]
 }
 
-func (x *McpServerStdio) UnmarshalJSON(data []byte) error {
+func (x *MCPServerStdio) UnmarshalJSON(data []byte) error {
 	object, objectErr := wire.DecodeObject(data)
 	if objectErr != nil {
 		return objectErr
 	}
-	*x = McpServerStdio{}
+	*x = MCPServerStdio{}
 
 	if raw, ok := object["name"]; ok {
 		value, err := wire.UnmarshalValue[string](raw)
@@ -6900,7 +6900,7 @@ func (x *McpServerStdio) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x McpServerStdio) MarshalJSON() ([]byte, error) {
+func (x MCPServerStdio) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.Set("name", x.Name)
 	writer.Set("command", x.Command)
@@ -7246,7 +7246,7 @@ type NewSessionRequest struct {
 	AdditionalDirectories []string
 
 	// List of MCP (Model Context Protocol) servers the agent should connect to.
-	McpServers []McpServer
+	MCPServers []MCPServer
 
 	// System-level instructions for the new session.
 	//
@@ -7294,13 +7294,13 @@ func (x *NewSessionRequest) UnmarshalJSON(data []byte) error {
 
 	if raw, ok := object["mcpServers"]; ok {
 		if wire.IsNull(raw) {
-			x.McpServers = []McpServer{}
+			x.MCPServers = []MCPServer{}
 		} else {
-			value, err := wire.UnmarshalSliceFunc(raw, unmarshalMcpServer)
+			value, err := wire.UnmarshalSliceFunc(raw, unmarshalMCPServer)
 			if err != nil {
 				return wire.At("mcpServers", err)
 			}
-			x.McpServers = value
+			x.MCPServers = value
 		}
 	} else {
 		return wire.At("mcpServers", wire.ErrRequired)
@@ -7343,7 +7343,7 @@ func (x NewSessionRequest) MarshalJSON() ([]byte, error) {
 		writer.SetRaw("additionalDirectories", raw)
 	}
 	{
-		raw, err := wire.MarshalSliceFunc(x.McpServers, marshalMcpServer)
+		raw, err := wire.MarshalSliceFunc(x.MCPServers, marshalMCPServer)
 		if err != nil {
 			return nil, wire.At("mcpServers", err)
 		}
@@ -9423,7 +9423,7 @@ type ResourceLink struct {
 	Description Opt[string]
 
 	// MIME type describing the encoded media payload.
-	MimeType Opt[string]
+	MIMEType Opt[string]
 
 	// Human-readable name shown for this protocol object.
 	Name string
@@ -9476,11 +9476,11 @@ func (x *ResourceLink) UnmarshalJSON(data []byte) error {
 
 	if raw, ok := object["mimeType"]; ok {
 		if wire.IsNull(raw) {
-			x.MimeType = OptNull[string]()
+			x.MIMEType = OptNull[string]()
 		} else {
 			value, err := wire.UnmarshalValue[string](raw)
 			if err == nil {
-				x.MimeType = OptValue(value)
+				x.MIMEType = OptValue(value)
 			}
 		}
 	}
@@ -9545,7 +9545,7 @@ func (x ResourceLink) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
 	writer.SetOptional("annotations", x.Annotations)
 	writer.SetOptional("description", x.Description)
-	writer.SetOptional("mimeType", x.MimeType)
+	writer.SetOptional("mimeType", x.MIMEType)
 	writer.Set("name", x.Name)
 	writer.SetOptional("size", x.Size)
 	writer.SetOptional("title", x.Title)
@@ -9577,7 +9577,7 @@ type ResumeSessionRequest struct {
 	AdditionalDirectories []string
 
 	// List of MCP servers to connect to for this session.
-	McpServers []McpServer
+	MCPServers []MCPServer
 
 	// System-level instructions for the resumed session.
 	//
@@ -9637,13 +9637,13 @@ func (x *ResumeSessionRequest) UnmarshalJSON(data []byte) error {
 
 	if raw, ok := object["mcpServers"]; ok {
 		if wire.IsNull(raw) {
-			x.McpServers = []McpServer{}
+			x.MCPServers = []MCPServer{}
 		} else {
-			value, err := wire.UnmarshalSliceFunc(raw, unmarshalMcpServer)
+			value, err := wire.UnmarshalSliceFunc(raw, unmarshalMCPServer)
 			if err != nil {
 				return wire.At("mcpServers", err)
 			}
-			x.McpServers = value
+			x.MCPServers = value
 		}
 	}
 
@@ -9684,8 +9684,8 @@ func (x ResumeSessionRequest) MarshalJSON() ([]byte, error) {
 		}
 		writer.SetRaw("additionalDirectories", raw)
 	}
-	if x.McpServers != nil {
-		raw, err := wire.MarshalSliceFunc(x.McpServers, marshalMcpServer)
+	if x.MCPServers != nil {
+		raw, err := wire.MarshalSliceFunc(x.MCPServers, marshalMCPServer)
 		if err != nil {
 			return nil, wire.At("mcpServers", err)
 		}
@@ -13992,7 +13992,7 @@ func (x TextContent) MarshalJSON() ([]byte, error) {
 // TextResourceContents — Text-based resource contents.
 type TextResourceContents struct {
 	// MIME type describing the encoded media payload.
-	MimeType Opt[string]
+	MIMEType Opt[string]
 
 	// Text payload carried by this content block.
 	Text string
@@ -14017,11 +14017,11 @@ func (x *TextResourceContents) UnmarshalJSON(data []byte) error {
 
 	if raw, ok := object["mimeType"]; ok {
 		if wire.IsNull(raw) {
-			x.MimeType = OptNull[string]()
+			x.MIMEType = OptNull[string]()
 		} else {
 			value, err := wire.UnmarshalValue[string](raw)
 			if err == nil {
-				x.MimeType = OptValue(value)
+				x.MIMEType = OptValue(value)
 			}
 		}
 	}
@@ -14062,7 +14062,7 @@ func (x *TextResourceContents) UnmarshalJSON(data []byte) error {
 
 func (x TextResourceContents) MarshalJSON() ([]byte, error) {
 	var writer wire.ObjectWriter
-	writer.SetOptional("mimeType", x.MimeType)
+	writer.SetOptional("mimeType", x.MIMEType)
 	writer.Set("text", x.Text)
 	writer.Set("uri", x.URI)
 	writer.SetOptional("_meta", x.Meta)

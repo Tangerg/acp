@@ -231,7 +231,7 @@ func TestTheLifecycleOperationsRoundTrip(t *testing.T) {
 func TestTheLifecycleOperationsAreRefusedWhenUnadvertised(t *testing.T) {
 	conn := connectAndOpen(t, testClient(t), testAgent(t, nil)).Conn()
 	ctx := context.Background()
-	session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{Cwd: "/w", McpServers: []acp.McpServer{}})
+	session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{Cwd: "/w", MCPServers: []acp.MCPServer{}})
 	if err != nil {
 		t.Fatalf("NewSession: %v", err)
 	}

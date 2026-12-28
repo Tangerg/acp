@@ -392,7 +392,7 @@ func openSession(
 	go func() {
 		session, _, err := conn.NewSession(ctx, &acp.NewSessionRequest{
 			Cwd:        "/w",
-			McpServers: []acp.McpServer{},
+			MCPServers: []acp.MCPServer{},
 		})
 		done <- opened{session, err}
 	}()

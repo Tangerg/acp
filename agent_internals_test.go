@@ -198,7 +198,7 @@ func TestAnUnimplementedMethodIsNotFound(t *testing.T) {
 	defer agentConn.Close() //nolint:errcheck // idempotent.
 	initializeRawAgent(t, stream)
 
-	for id, method := range map[int]string{2: methodLogout, 3: "_vendor.example/thing", 4: methodFsReadTextFile} {
+	for id, method := range map[int]string{2: methodLogout, 3: "_vendor.example/thing", 4: methodFSReadTextFile} {
 		writeRaw(t, stream, rawCall(id, method, `{}`))
 		if code := readRawErrorCode(t, stream); code != ErrorCodeMethodNotFound {
 			t.Fatalf("%s was answered %d (%s), want method not found", method, code, code)
@@ -228,14 +228,14 @@ func TestAnUnrecognisedNotificationIsIgnoredSilently(t *testing.T) {
 func TestAMethodTheOtherPeerServesIsNotFound(t *testing.T) {
 	for name, request := range map[string]InitializeRequest{
 		"the client advertised it for itself": {
-			ClientCapabilities: ClientCapabilities{Fs: FileSystemCapabilities{ReadTextFile: true}},
+			ClientCapabilities: ClientCapabilities{FS: FileSystemCapabilities{ReadTextFile: true}},
 		},
 		"the client did not": {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			conn := newTestAgentConn(t)
 			conn.negotiation.accept(&request, &InitializeResponse{})
-			request := rawCall(1, methodFsReadTextFile, `{"sessionId":"s","path":"/w/f"}`)
+			request := rawCall(1, methodFSReadTextFile, `{"sessionId":"s","path":"/w/f"}`)
 			call, err := conn.requests.accept(t.Context(), request)
 			if err != nil {
 				t.Fatal(err)

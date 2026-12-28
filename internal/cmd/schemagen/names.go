@@ -7,19 +7,20 @@ import (
 )
 
 // initialisms are the words Go capitalises whole. The list is the one revive's
-// var-naming rule enforces, and it is used verbatim rather than extended: a
-// capitalisation this repository invented would be a name the linter is content
-// with and a Go programmer is not, and the linter is the thing that keeps the
-// rule from drifting.
+// var-naming rule enforces, extended by the protocol's own initialisms that Go
+// already spells this way: fs.FS and textproto.MIMEHeader in the standard
+// library, MCP and SSE in the MCP SDK. A word with no such precedent, such as
+// cwd, stays an ordinary word rather than getting a spelling invented here.
 var initialisms = map[string]string{
 	"acl": "ACL", "api": "API", "ascii": "ASCII", "cpu": "CPU", "css": "CSS",
-	"dns": "DNS", "eof": "EOF", "guid": "GUID", "html": "HTML", "http": "HTTP",
-	"https": "HTTPS", "id": "ID", "ip": "IP", "json": "JSON", "lhs": "LHS",
-	"qps": "QPS", "ram": "RAM", "rhs": "RHS", "rpc": "RPC", "sla": "SLA",
-	"smtp": "SMTP", "sql": "SQL", "ssh": "SSH", "tcp": "TCP", "tls": "TLS",
-	"ttl": "TTL", "udp": "UDP", "ui": "UI", "uid": "UID", "uuid": "UUID",
-	"uri": "URI", "url": "URL", "utf8": "UTF8", "vm": "VM", "xml": "XML",
-	"xmpp": "XMPP", "xsrf": "XSRF", "xss": "XSS",
+	"dns": "DNS", "eof": "EOF", "fs": "FS", "guid": "GUID", "html": "HTML",
+	"http": "HTTP", "https": "HTTPS", "id": "ID", "ip": "IP", "json": "JSON",
+	"lhs": "LHS", "mcp": "MCP", "mime": "MIME", "qps": "QPS", "ram": "RAM",
+	"rhs": "RHS", "rpc": "RPC", "sla": "SLA", "smtp": "SMTP", "sql": "SQL",
+	"sse": "SSE", "ssh": "SSH", "tcp": "TCP", "tls": "TLS", "ttl": "TTL",
+	"udp": "UDP", "ui": "UI", "uid": "UID", "uuid": "UUID", "uri": "URI",
+	"url": "URL", "utf8": "UTF8", "vm": "VM", "xml": "XML", "xmpp": "XMPP",
+	"xsrf": "XSRF", "xss": "XSS",
 }
 
 // goName converts a schema name — a definition key, a property name or a union

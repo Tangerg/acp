@@ -224,7 +224,7 @@ func TestAnAdvertisementBeyondTheHandlersIsRefused(t *testing.T) {
 		SessionUpdate:     func(context.Context, *acp.ClientConn, *acp.SessionNotification) {},
 		RequestPermission: denyingPermission,
 		Capabilities: &acp.ClientCapabilities{
-			Fs:       acp.FileSystemCapabilities{ReadTextFile: true},
+			FS:       acp.FileSystemCapabilities{ReadTextFile: true},
 			Terminal: true,
 		},
 	})

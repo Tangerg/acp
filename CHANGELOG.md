@@ -6,6 +6,19 @@ migration instructions.
 
 ## v0.8.0 — 2026-12-28
 
+- Generated names spell the protocol's initialisms the way Go APIs do. The JSON
+  on the wire is unchanged. Rename the identifiers a program uses:
+
+  | v0.7.0 | v0.8.0 |
+  | --- | --- |
+  | `McpServer`, `McpServerHTTP` | `MCPServer`, `MCPServerHTTP` |
+  | `McpServerSse`, `McpServerStdio` | `MCPServerSSE`, `MCPServerStdio` |
+  | `McpCapabilities`, the type and the field | `MCPCapabilities` |
+  | `McpCapabilities.Sse` | `MCPCapabilities.SSE` |
+  | `McpServers` | `MCPServers` |
+  | `ClientCapabilities.Fs` | `ClientCapabilities.FS` |
+  | `MimeType` | `MIMEType` |
+
 - An error names this package once, at its start. Failures to encode params and
   to decode a result now say which operation they belong to.
 - A refusal sent to the peer no longer starts its `message` with the `acp:`

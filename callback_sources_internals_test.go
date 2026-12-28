@@ -85,8 +85,8 @@ func TestClientCallbacksIdentifyTheirSourceWithOverlappingPeerIDs(t *testing.T) 
 	}{
 		{"update", methodSessionUpdate, `{"sessionId":"same-session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}`, true},
 		{"permission", methodSessionRequestPermission, `{"sessionId":"same-session","toolCall":{"toolCallId":"same-tool"},"options":[]}`, false},
-		{"read", methodFsReadTextFile, `{"sessionId":"same-session","path":"/workspace/file"}`, false},
-		{"write", methodFsWriteTextFile, `{"sessionId":"same-session","path":"/workspace/file","content":"changed"}`, false},
+		{"read", methodFSReadTextFile, `{"sessionId":"same-session","path":"/workspace/file"}`, false},
+		{"write", methodFSWriteTextFile, `{"sessionId":"same-session","path":"/workspace/file","content":"changed"}`, false},
 		{"create", methodTerminalCreate, `{"sessionId":"same-session","command":"/bin/true"}`, false},
 		{"output", methodTerminalOutput, `{"sessionId":"same-session","terminalId":"same-terminal"}`, false},
 		{"wait", methodTerminalWaitForExit, `{"sessionId":"same-session","terminalId":"same-terminal"}`, false},

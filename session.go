@@ -236,14 +236,14 @@ func (s *AgentSession) CreateElicitation(ctx context.Context, params *CreateElic
 //
 // Gated on clientCapabilities.fs.readTextFile.
 func (s *AgentSession) ReadTextFile(ctx context.Context, params *ReadTextFileParams) (*ReadTextFileResponse, error) {
-	return callFor[ReadTextFileResponse](ctx, &s.conn.endpoint, methodFsReadTextFile, params.bind(s.id))
+	return callFor[ReadTextFileResponse](ctx, &s.conn.endpoint, methodFSReadTextFile, params.bind(s.id))
 }
 
 // WriteTextFile writes a text file in the client's workspace.
 //
 // Gated on clientCapabilities.fs.writeTextFile.
 func (s *AgentSession) WriteTextFile(ctx context.Context, params *WriteTextFileParams) (*WriteTextFileResponse, error) {
-	return callFor[WriteTextFileResponse](ctx, &s.conn.endpoint, methodFsWriteTextFile, params.bind(s.id))
+	return callFor[WriteTextFileResponse](ctx, &s.conn.endpoint, methodFSWriteTextFile, params.bind(s.id))
 }
 
 // CreateTerminal runs a command in the client's workspace and returns a handle to
